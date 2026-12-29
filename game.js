@@ -1176,38 +1176,45 @@
 
     // Environmental attacks during night waves (Tidal Waves & Storm Lightning)
     if (state.phase === 'wave') {
-      // Tidal Wave surge from ocean edge
+      // Tidal Wave surge from ocean edge (scales with wave number)
       state.tidalTimer -= dt;
       if (state.tidalTimer <= 0) {
-        const ang = Math.random() * Math.PI * 2;
-        state.tidalWaves.push({
-          angle: ang,
-          dist: SAND_RADIUS + 110,
-          width: 110,
-          speed: 140,
-          power: 1, // reduced when hitting walls/barricades
-          hitBeacon: false,
-          hitPlayer: false,
-          hitStructs: new Set(),
-        });
-        state.tidalTimer = Math.max(8, 15 - state.wave * 0.7);
-        addFloater(Math.cos(ang) * (ISLAND_RADIUS - 30), Math.sin(ang) * (ISLAND_RADIUS - 30), 'TIDAL WAVE!', '#38bdf8');
+        const waveCount = state.wave >= 5 ? 3 : state.wave >= 3 ? 2 : 1;
+        const baseAng = Math.random() * Math.PI * 2;
+        for (let w = 0; w < waveCount; w++) {
+          const ang = baseAng + (w / waveCount) * Math.PI * 2;
+          state.tidalWaves.push({
+            angle: ang,
+            dist: SAND_RADIUS + 110 + w * 25,
+            width: 110 + Math.min(40, state.wave * 6),
+            speed: 135 + Math.min(60, state.wave * 8),
+            power: 0.9 + Math.min(0.9, (state.wave - 1) * 0.14),
+            hitBeacon: false,
+            hitPlayer: false,
+            hitStructs: new Set(),
+          });
+        }
+        state.tidalTimer = Math.max(6.5, 15 - state.wave * 0.9);
+        addFloater(0, -78, waveCount > 1 ? `WAVE ${state.wave}: ${waveCount}x TIDAL SURGE!` : 'TIDAL WAVE!', '#38bdf8');
       }
 
-      // Storm Lightning telegraph & strike
+      // Storm Lightning telegraph & strike (scales with wave number)
       state.stormTimer -= dt;
       if (state.stormTimer <= 0) {
-        const a = Math.random() * Math.PI * 2;
-        const r = 70 + Math.random() * (ISLAND_RADIUS - 100);
-        state.lightningStrikes.push({
-          x: Math.cos(a) * r,
-          y: Math.sin(a) * r,
-          r: 44,
-          timer: 1.35,
-          struck: false,
-          flashLife: 0.28,
-        });
-        state.stormTimer = Math.max(3.2, 6.5 - state.wave * 0.35);
+        const strikeCount = state.wave >= 4 ? 3 : state.wave >= 2 ? 2 : 1;
+        for (let k = 0; k < strikeCount; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 70 + Math.random() * (ISLAND_RADIUS - 100);
+          state.lightningStrikes.push({
+            x: Math.cos(a) * r,
+            y: Math.sin(a) * r,
+            r: 44 + Math.min(18, state.wave * 2),
+            timer: Math.max(0.95, 1.45 - state.wave * 0.06),
+            struck: false,
+            flashLife: 0.28,
+          });
+        }
+        state.stormTimer = Math.max(2.6, 6.5 - state.wave * 0.45);
       }
     }
 
