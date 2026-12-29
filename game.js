@@ -565,6 +565,7 @@
     if (activeTool === 'wall') {
       state.structures.push({
         type: 'wall',
+        level: 1,
         x: wx,
         y: wy,
         r: 18,
@@ -575,6 +576,7 @@
     } else if (activeTool === 'barricade') {
       state.structures.push({
         type: 'barricade',
+        level: 1,
         x: wx,
         y: wy,
         r: 19,
@@ -586,6 +588,7 @@
     } else if (activeTool === 'archer') {
       state.structures.push({
         type: 'archer',
+        level: 1,
         x: wx,
         y: wy,
         r: 17,
@@ -600,6 +603,7 @@
     } else if (activeTool === 'cannon') {
       state.structures.push({
         type: 'cannon',
+        level: 1,
         x: wx,
         y: wy,
         r: 19,
@@ -614,6 +618,58 @@
     }
     playSound('build');
     spawnParticles(wx, wy, '#fcd34d', 10, 90);
+    syncHud();
+  }
+
+  function upgradeNearbyStructure() {
+    if (mode !== 'playing' || !state) return;
+    let best = null;
+    let bestD = 76;
+    for (const st of state.structures) {
+      const d = dist(state.player.x, state.player.y, st.x, st.y);
+      if (d < bestD) {
+        bestD = d;
+        best = st;
+      }
+    }
+    if (!best) {
+      addFloater(state.player.x, state.player.y - 24, 'Move near a structure!', '#fca5a5');
+      return;
+    }
+    const lvl = best.level || 1;
+    if (lvl >= 3) {
+      addFloater(best.x, best.y - 24, 'Max Level!', '#fde047');
+      return;
+    }
+    const upgCost = {
+      gold: 15 * lvl,
+      wood: 8 * lvl,
+      stone: 8 * lvl,
+    };
+    if (!canAfford(upgCost)) {
+      addFloater(best.x, best.y - 24, `Need ${upgCost.gold}C ${upgCost.wood}W ${upgCost.stone}S`, '#f87171');
+      return;
+    }
+    spend(upgCost);
+    best.level = lvl + 1;
+    if (best.type === 'wall') {
+      best.maxHp += 90;
+    } else if (best.type === 'barricade') {
+      best.maxHp += 100;
+      best.thorns = (best.thorns || 14) + 8;
+    } else if (best.type === 'archer') {
+      best.maxHp += 45;
+      best.range += 28;
+      best.fireRate = Math.max(0.28, best.fireRate * 0.78);
+    } else if (best.type === 'cannon') {
+      best.maxHp += 60;
+      best.range += 28;
+      best.fireRate = Math.max(0.75, best.fireRate * 0.8);
+    }
+    best.hp = best.maxHp;
+    playSound('build');
+    spawnParticles(best.x, best.y, '#fde047', 14, 110);
+    addFloater(best.x, best.y - 26, `Upgraded Lv.${best.level}!`, '#fde047');
     syncHud();
   }
 
@@ -696,6 +752,7 @@
     else if (k === 'u') upgradeDamage();
     else if (k === 'i') upgradeSpeed();
     else if (k === 'e') chopNearbyTree();
+    else if (k === 'f') upgradeNearbyStructure();
     else if (k === 't') triggerTestAttack();
     else if (k === ' ' || k === 'shift') {
       const p = state.player;
@@ -979,6 +1036,7 @@
         if (target) {
           s.angle = Math.atan2(target.y - s.y, target.x - s.x);
           if (s.cd <= 0) {
+            const lvl = s.level || 1;
             const isCannon = s.type === 'cannon';
             const spd = isCannon ? 340 : 490;
             state.projectiles.push({
@@ -986,11 +1044,11 @@
               y: s.y + Math.sin(s.angle) * 16,
               vx: Math.cos(s.angle) * spd,
               vy: Math.sin(s.angle) * spd,
-              damage: isCannon ? 48 : 18,
+              damage: isCannon ? 48 + (lvl - 1) * 18 : 18 + (lvl - 1) * 8,
               r: isCannon ? 7 : 4,
               life: 1.3,
               color: isCannon ? '#fb923c' : '#e2e8f0',
-              splash: isCannon ? 68 : 0,
+              splash: isCannon ? 68 + (lvl - 1) * 12 : 0,
               fromPlayer: false,
             });
             s.cd = s.fireRate;
@@ -1613,6 +1671,13 @@
         ctx.fill();
       }
       ctx.restore();
+
+      if ((st.level || 1) > 1) {
+        ctx.font = 'bold 10px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('★'.repeat(st.level), st.x, st.y + st.r + 12);
+      }
 
       if (st.hp < st.maxHp) {
         const bw = 28;
