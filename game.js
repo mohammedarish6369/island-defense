@@ -20,6 +20,7 @@
   const waveTimer = document.getElementById('wave-timer');
   const goldText = document.getElementById('gold-text');
   const woodText = document.getElementById('wood-text');
+  const stoneText = document.getElementById('stone-text');
   const scoreText = document.getElementById('score-text');
   const upgDmgCostEl = document.getElementById('upg-dmg-cost');
   const upgSpdCostEl = document.getElementById('upg-spd-cost');
@@ -128,11 +129,11 @@
   const SAND_RADIUS = 385;
   const PLAYABLE_RADIUS = ISLAND_RADIUS + 20;
   const COSTS = {
-    wall: { gold: 0, wood: 10 },
-    barricade: { gold: 10, wood: 10 },
-    archer: { gold: 20, wood: 15 },
-    cannon: { gold: 40, wood: 25 },
-    repair: { gold: 15, wood: 10 },
+    wall: { gold: 0, wood: 10, stone: 5 },
+    barricade: { gold: 8, wood: 10, stone: 6 },
+    archer: { gold: 15, wood: 12, stone: 10 },
+    cannon: { gold: 35, wood: 18, stone: 20 },
+    repair: { gold: 15, wood: 10, stone: 0 },
   };
 
   // ---------- State ----------
@@ -178,6 +179,9 @@
         r: 9 + Math.random() * 10,
         rot: Math.random() * Math.PI,
         coastal: i < 5,
+        stone: 12,
+        maxStone: 12,
+        regrow: 0,
       });
     }
 
@@ -269,6 +273,7 @@
       },
       gold: 40,
       wood: 25,
+      stone: 20,
       score: 0,
       kills: 0,
       wave: 1,
@@ -344,12 +349,17 @@
   }
 
   function canAfford(cost) {
-    return state.gold >= cost.gold && state.wood >= cost.wood;
+    return (
+      state.gold >= (cost.gold || 0) &&
+      state.wood >= (cost.wood || 0) &&
+      state.stone >= (cost.stone || 0)
+    );
   }
 
   function spend(cost) {
-    state.gold -= cost.gold;
-    state.wood -= cost.wood;
+    state.gold -= cost.gold || 0;
+    state.wood -= cost.wood || 0;
+    state.stone -= cost.stone || 0;
   }
 
   function setTool(tool) {
@@ -369,6 +379,7 @@
     beaconText.textContent = Math.ceil(b.hp);
     goldText.textContent = state.gold;
     woodText.textContent = state.wood;
+    stoneText.textContent = state.stone;
     scoreText.textContent = state.score;
     waveText.textContent = `WAVE ${state.wave}`;
     upgDmgCostEl.textContent = `${state.dmgCost}G`;
@@ -459,16 +470,27 @@
   function chopNearbyTree() {
     if (mode !== 'playing' || !state) return;
     let bestTree = null;
-    let bestD = 72;
+    let bestTreeD = 72;
     for (const t of state.trees) {
       if (t.wood <= 0) continue;
       const d = dist(state.player.x, state.player.y, t.x, t.y);
-      if (d < bestD) {
-        bestD = d;
+      if (d < bestTreeD) {
+        bestTreeD = d;
         bestTree = t;
       }
     }
-    if (bestTree) {
+    let bestRock = null;
+    let bestRockD = 72;
+    for (const rk of state.rocks) {
+      if (rk.stone <= 0) continue;
+      const d = dist(state.player.x, state.player.y, rk.x, rk.y);
+      if (d < bestRockD) {
+        bestRockD = d;
+        bestRock = rk;
+      }
+    }
+
+    if (bestTree && bestTreeD <= bestRockD) {
       const gained = Math.min(5, bestTree.wood);
       bestTree.wood -= gained;
       if (bestTree.wood <= 0) bestTree.regrow = 18;
@@ -477,6 +499,16 @@
       playSound('chop');
       spawnParticles(bestTree.x, bestTree.y, '#84cc16', 7, 90);
       addFloater(bestTree.x, bestTree.y - 20, `+${gained} Wood`, '#a3e635');
+      syncHud();
+    } else if (bestRock) {
+      const gained = Math.min(4, bestRock.stone);
+      bestRock.stone -= gained;
+      if (bestRock.stone <= 0) bestRock.regrow = 20;
+      state.stone += gained;
+      state.score += gained * 2;
+      playSound('hit');
+      spawnParticles(bestRock.x, bestRock.y, '#cbd5e1', 7, 90);
+      addFloater(bestRock.x, bestRock.y - 20, `+${gained} Stone`, '#e2e8f0');
       syncHud();
     }
   }
@@ -605,9 +637,9 @@
 
     const scale = 1 + (state.wave - 1) * 0.14;
     const cfg = {
-      raider: { r: 13, hp: 42 * scale, speed: 68, dmg: 12, gold: 8, wood: 4, color: '#ef4444' },
-      skirmisher: { r: 10, hp: 26 * scale, speed: 105, dmg: 9, gold: 10, wood: 3, color: '#f97316' },
-      brute: { r: 19, hp: 115 * scale, speed: 46, dmg: 24, gold: 18, wood: 8, color: '#991b1b' },
+      raider: { r: 13, hp: 42 * scale, speed: 68, dmg: 12, gold: 8, wood: 4, stone: 3, color: '#ef4444' },
+      skirmisher: { r: 10, hp: 26 * scale, speed: 105, dmg: 9, gold: 10, wood: 3, stone: 2, color: '#f97316' },
+      brute: { r: 19, hp: 115 * scale, speed: 46, dmg: 24, gold: 18, wood: 8, stone: 7, color: '#991b1b' },
     }[type];
 
     state.enemies.push({
@@ -621,6 +653,7 @@
       dmg: cfg.dmg,
       gold: cfg.gold,
       wood: cfg.wood,
+      stone: cfg.stone,
       color: cfg.color,
       atkCd: 0,
       hitFlash: 0,
@@ -718,13 +751,15 @@
     for (let i = state.structures.length - 1; i >= 0; i--) {
       const s = state.structures[i];
       if (dist(wx, wy, s.x, s.y) <= s.r + 10) {
-        const cost = COSTS[s.type] || { gold: 0, wood: 0 };
-        const rg = Math.floor(cost.gold * 0.5);
-        const rw = Math.floor(cost.wood * 0.5);
+        const cost = COSTS[s.type] || { gold: 0, wood: 0, stone: 0 };
+        const rg = Math.floor((cost.gold || 0) * 0.5);
+        const rw = Math.floor((cost.wood || 0) * 0.5);
+        const rs = Math.floor((cost.stone || 0) * 0.5);
         state.gold += rg;
         state.wood += rw;
+        state.stone += rs;
         spawnParticles(s.x, s.y, '#fcd34d', 8, 80);
-        addFloater(s.x, s.y - 16, `Salvaged +${rg}G +${rw}W`, '#fde68a');
+        addFloater(s.x, s.y - 16, `Salvaged +${rg}C +${rw}W +${rs}S`, '#fde68a');
         state.structures.splice(i, 1);
         syncHud();
         break;
@@ -785,10 +820,12 @@
       } else if (state.enemies.length === 0) {
         const bonusGold = 18 + state.wave * 5;
         const bonusWood = 10 + state.wave * 2;
+        const bonusStone = 8 + state.wave * 2;
         state.gold += bonusGold;
         state.wood += bonusWood;
+        state.stone += bonusStone;
         state.score += state.wave * 50;
-        addFloater(0, -52, `Wave Clear! +${bonusGold}G +${bonusWood}W`, '#4ade80');
+        addFloater(0, -52, `Wave Clear! +${bonusGold}C +${bonusWood}W +${bonusStone}S`, '#4ade80');
         state.wave++;
         state.phase = 'prep';
         state.prepTimer = 9;
@@ -867,11 +904,17 @@
       shootPlayer();
     }
 
-    // Tree regrowth
+    // Tree & rock regrowth
     for (const t of state.trees) {
       if (t.wood <= 0) {
         t.regrow -= dt;
         if (t.regrow <= 0) t.wood = t.maxWood;
+      }
+    }
+    for (const rk of state.rocks) {
+      if (rk.stone <= 0) {
+        rk.regrow -= dt;
+        if (rk.regrow <= 0) rk.stone = rk.maxStone;
       }
     }
 
@@ -959,10 +1002,11 @@
       if (e.hp <= 0) {
         state.gold += e.gold;
         state.wood += e.wood;
+        state.stone += e.stone || 0;
         state.kills++;
         state.score += e.type === 'brute' ? 35 : 15;
         spawnParticles(e.x, e.y, e.color, 10, 120);
-        addFloater(e.x, e.y - 10, `+${e.gold}G`, '#fde047');
+        addFloater(e.x, e.y - 10, `+${e.gold}C +${e.stone || 0}S`, '#fde047');
         state.enemies.splice(i, 1);
         continue;
       }
