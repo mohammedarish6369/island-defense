@@ -51,6 +51,9 @@
 
   const nextLevelBtn = document.getElementById('next-level-btn');
   const vicRestartBtn = document.getElementById('vic-restart-btn');
+  const pauseMenuBtn = document.getElementById('pause-menu-btn');
+  const vicMenuBtn = document.getElementById('vic-menu-btn');
+  const goMenuBtn = document.getElementById('go-menu-btn');
   const vicLevel = document.getElementById('vic-level');
   const vicKills = document.getElementById('vic-kills');
   const vicScore = document.getElementById('vic-score');
@@ -475,6 +478,22 @@
       addFloater(0, -56, 'Training Mode: Build & Prepare!', '#4ade80');
     }
     syncHud();
+  }
+
+  function goToMainMenu() {
+    mode = 'title';
+    state = null;
+    keys.clear();
+    mouse.down = false;
+    hudTop.classList.add('hidden');
+    hudBottom.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    victoryScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    menuMain.classList.remove('hidden');
+    menuLevels.classList.add('hidden');
+    menuInstructions.classList.add('hidden');
+    titleScreen.classList.remove('hidden');
   }
 
   function togglePause() {
@@ -978,6 +997,9 @@
   resumeBtn.addEventListener('click', togglePause);
   pauseBtn.addEventListener('click', togglePause);
   restartPauseBtn.addEventListener('click', () => startGame(difficulty));
+  pauseMenuBtn.addEventListener('click', goToMainMenu);
+  vicMenuBtn.addEventListener('click', goToMainMenu);
+  goMenuBtn.addEventListener('click', goToMainMenu);
   nextLevelBtn.addEventListener('click', startNextLevel);
   vicRestartBtn.addEventListener('click', () => startGame(difficulty));
   restartBtn.addEventListener('click', () => startGame(difficulty));
