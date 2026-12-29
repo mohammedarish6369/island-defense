@@ -29,6 +29,7 @@
   const muteBtn = document.getElementById('mute-btn');
   const pauseBtn = document.getElementById('pause-btn');
   const startBtn = document.getElementById('start-btn');
+  const trainBtn = document.getElementById('train-btn');
   const resumeBtn = document.getElementById('resume-btn');
   const restartPauseBtn = document.getElementById('restart-pause-btn');
   const restartBtn = document.getElementById('restart-btn');
@@ -141,6 +142,7 @@
   let height = 720;
   let dpr = 1;
   let mode = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
+  let difficulty = 'normal'; // 'normal' | 'training'
   let time = 0;
   let lastFrame = 0;
   let shake = 0;
@@ -154,6 +156,7 @@
   let state = null;
 
   function makeInitialState() {
+    const isTraining = difficulty === 'training';
     const trees = [];
     for (let i = 0; i < 16; i++) {
       const angle = (i / 16) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
@@ -271,14 +274,14 @@
         maxHp: 200,
         hitFlash: 0,
       },
-      gold: 40,
-      wood: 25,
-      stone: 20,
+      gold: isTraining ? 120 : 40,
+      wood: isTraining ? 80 : 25,
+      stone: isTraining ? 60 : 20,
       score: 0,
       kills: 0,
       wave: 1,
       phase: 'prep', // 'prep' | 'wave'
-      prepTimer: 8,
+      prepTimer: isTraining ? 25 : 8,
       toSpawn: 0,
       spawnTimer: 0,
       dmgLevel: 1,
@@ -299,8 +302,8 @@
       ripples: [],
       lightningStrikes: [],
       tidalWaves: [],
-      stormTimer: 6,
-      tidalTimer: 10,
+      stormTimer: isTraining ? 12 : 6,
+      tidalTimer: isTraining ? 18 : 10,
       nightFactor: 0,
     };
   }
@@ -401,7 +404,8 @@
   }
 
   // ---------- Actions ----------
-  function startGame() {
+  function startGame(diff = difficulty) {
+    difficulty = diff;
     ensureAudio();
     state = makeInitialState();
     mode = 'playing';
@@ -411,6 +415,9 @@
     gameoverScreen.classList.add('hidden');
     hudTop.classList.remove('hidden');
     hudBottom.classList.remove('hidden');
+    if (difficulty === 'training') {
+      addFloater(0, -56, 'Training Mode: Build & Prepare!', '#4ade80');
+    }
     syncHud();
   }
 
@@ -639,7 +646,8 @@
     if (state.wave >= 3 && roll > 0.78) type = 'brute';
     else if (state.wave >= 2 && roll > 0.5) type = 'skirmisher';
 
-    const scale = 1 + (state.wave - 1) * 0.14;
+    const isTraining = difficulty === 'training';
+    const scale = (1 + (state.wave - 1) * 0.14) * (isTraining ? 0.65 : 1);
     const cfg = {
       raider: { r: 13, hp: 42 * scale, speed: 68, dmg: 12, gold: 8, wood: 4, stone: 3, color: '#ef4444' },
       skirmisher: { r: 10, hp: 26 * scale, speed: 105, dmg: 9, gold: 10, wood: 3, stone: 2, color: '#f97316' },
@@ -778,11 +786,12 @@
     });
   });
 
-  startBtn.addEventListener('click', startGame);
+  startBtn.addEventListener('click', () => startGame('normal'));
+  trainBtn.addEventListener('click', () => startGame('training'));
   resumeBtn.addEventListener('click', togglePause);
   pauseBtn.addEventListener('click', togglePause);
-  restartPauseBtn.addEventListener('click', startGame);
-  restartBtn.addEventListener('click', startGame);
+  restartPauseBtn.addEventListener('click', () => startGame(difficulty));
+  restartBtn.addEventListener('click', () => startGame(difficulty));
   upgDmgBtn.addEventListener('click', upgradeDamage);
   upgSpdBtn.addEventListener('click', upgradeSpeed);
   muteBtn.addEventListener('click', () => {
@@ -832,7 +841,7 @@
         addFloater(0, -52, `Wave Clear! +${bonusGold}C +${bonusWood}W +${bonusStone}S`, '#4ade80');
         state.wave++;
         state.phase = 'prep';
-        state.prepTimer = 9;
+        state.prepTimer = difficulty === 'training' ? 20 : 9;
       }
     }
 
