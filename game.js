@@ -136,6 +136,16 @@
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
       osc.start(now);
       osc.stop(now + 0.08);
+    } else if (type === 'victory') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.12);
+      osc.frequency.setValueAtTime(783.99, now + 0.24);
+      osc.frequency.setValueAtTime(1046.5, now + 0.36);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+      osc.start(now);
+      osc.stop(now + 0.66);
     } else if (type === 'gameover') {
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(240, now);
@@ -509,7 +519,7 @@
 
   function triggerVictory() {
     mode = 'victory';
-    playSound('build');
+    playSound('victory');
     if (state.score > bestScore) {
       bestScore = state.score;
       localStorage.setItem(STORAGE_KEY, String(bestScore));
@@ -1959,10 +1969,31 @@
 
       if (st.hp < st.maxHp) {
         const bw = 28;
+        const ratio = clamp(st.hp / st.maxHp, 0, 1);
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
         ctx.fillRect(st.x - bw / 2, st.y - st.r - 10, bw, 4);
-        ctx.fillStyle = '#4ade80';
-        ctx.fillRect(st.x - bw / 2, st.y - st.r - 10, bw * (st.hp / st.maxHp), 4);
+        ctx.fillStyle = ratio < 0.35 ? '#f87171' : ratio < 0.7 ? '#facc15' : '#4ade80';
+        ctx.fillRect(st.x - bw / 2, st.y - st.r - 10, bw * ratio, 4);
+
+        // Damaged defense cracks & pulsing danger ring
+        if (ratio < 0.55) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(st.x - 6, st.y - 5);
+          ctx.lineTo(st.x + 1, st.y + 1);
+          ctx.lineTo(st.x + 7, st.y + 6);
+          ctx.stroke();
+          if (Math.sin(time * 10 + st.x) > 0.25) {
+            ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(st.x, st.y, st.r + 3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
       }
     }
 
