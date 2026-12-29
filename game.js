@@ -126,6 +126,7 @@
   const STORAGE_KEY = 'island_defense_best_score';
   const ISLAND_RADIUS = 330;
   const SAND_RADIUS = 385;
+  const PLAYABLE_RADIUS = ISLAND_RADIUS + 20;
   const COSTS = {
     wall: { gold: 0, wood: 10 },
     archer: { gold: 20, wood: 15 },
@@ -801,11 +802,20 @@
       if (p.trail[i].life <= 0) p.trail.splice(i, 1);
     }
 
-    // Keep player on island/sand
+    // Keep player strictly inside the playable island boundary
+    const maxPlayerDist = PLAYABLE_RADIUS - p.r;
     const pDist = Math.hypot(p.x, p.y);
-    if (pDist > SAND_RADIUS - p.r) {
-      p.x = (p.x / pDist) * (SAND_RADIUS - p.r);
-      p.y = (p.y / pDist) * (SAND_RADIUS - p.r);
+    if (pDist > maxPlayerDist) {
+      const nx = p.x / pDist;
+      const ny = p.y / pDist;
+      p.x = nx * maxPlayerDist;
+      p.y = ny * maxPlayerDist;
+      // Remove outward radial velocity so player slides smoothly along edge
+      const outward = p.vx * nx + p.vy * ny;
+      if (outward > 0) {
+        p.vx -= outward * nx;
+        p.vy -= outward * ny;
+      }
     }
     // Keep player out of beacon core
     const pBeacon = dist(p.x, p.y, b.x, b.y);
@@ -1125,6 +1135,38 @@
     ctx.beginPath();
     ctx.arc(0, 0, 56, 0, Math.PI * 2);
     ctx.fill();
+
+    // Clear playable island boundary ring (rope & wooden posts)
+    if (s) {
+      const distToEdge = PLAYABLE_RADIUS - Math.hypot(s.player.x, s.player.y);
+      const nearEdge = clamp(1 - distToEdge / 70, 0, 1);
+      ctx.save();
+      ctx.strokeStyle = nearEdge > 0.1
+        ? `rgba(254, 240, 138, ${0.42 + nearEdge * 0.45})`
+        : 'rgba(120, 53, 15, 0.38)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, PLAYABLE_RADIUS, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const postCount = 24;
+      for (let i = 0; i < postCount; i++) {
+        const a = (i / postCount) * Math.PI * 2;
+        const px = Math.cos(a) * PLAYABLE_RADIUS;
+        const py = Math.sin(a) * PLAYABLE_RADIUS;
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.arc(px, py, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.arc(px - 1, py - 1, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     if (!s) {
       ctx.restore();
