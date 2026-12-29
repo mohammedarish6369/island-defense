@@ -167,13 +167,69 @@
     }
 
     const rocks = [];
-    for (let i = 0; i < 8; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const dist = 100 + Math.random() * 185;
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const dist = i < 5 ? ISLAND_RADIUS - 6 + Math.random() * 44 : 110 + Math.random() * 175;
       rocks.push({
         x: Math.cos(angle) * dist,
         y: Math.sin(angle) * dist,
-        r: 10 + Math.random() * 8,
+        r: 9 + Math.random() * 10,
+        rot: Math.random() * Math.PI,
+        coastal: i < 5,
+      });
+    }
+
+    // Decorative grass tufts & wildflowers
+    const flowers = [];
+    const flowerColors = ['#f472b6', '#facc15', '#fb923c', '#f8fafc', '#c084fc'];
+    for (let i = 0; i < 42; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 58 + Math.random() * (ISLAND_RADIUS - 78);
+      flowers.push({
+        x: Math.cos(a) * d,
+        y: Math.sin(a) * d,
+        r: 2.5 + Math.random() * 2.5,
+        color: flowerColors[i % flowerColors.length],
+        isGrass: Math.random() < 0.45,
+      });
+    }
+
+    // Beach seashells & starfish
+    const shells = [];
+    const shellColors = ['#fda4af', '#fef08a', '#fed7aa', '#fb7185'];
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = ISLAND_RADIUS + 14 + Math.random() * (SAND_RADIUS - ISLAND_RADIUS - 28);
+      shells.push({
+        x: Math.cos(a) * d,
+        y: Math.sin(a) * d,
+        r: 4 + Math.random() * 3,
+        rot: Math.random() * Math.PI * 2,
+        color: shellColors[i % shellColors.length],
+      });
+    }
+
+    // Ambient ocean sparkles
+    const sparkles = [];
+    for (let i = 0; i < 36; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = SAND_RADIUS + 35 + Math.random() * 380;
+      sparkles.push({
+        x: Math.cos(a) * d,
+        y: Math.sin(a) * d,
+        phase: Math.random() * Math.PI * 2,
+        size: 1.5 + Math.random() * 2.5,
+      });
+    }
+
+    // Soft drifting clouds
+    const clouds = [];
+    for (let i = 0; i < 6; i++) {
+      clouds.push({
+        x: (Math.random() - 0.5) * 1400,
+        y: (Math.random() - 0.5) * 900,
+        scale: 0.7 + Math.random() * 0.7,
+        speed: 10 + Math.random() * 14,
       });
     }
 
@@ -221,6 +277,10 @@
       structures: [],
       trees,
       rocks,
+      flowers,
+      shells,
+      sparkles,
+      clouds,
       particles: [],
       floaters: [],
       ripples: [],
@@ -864,6 +924,12 @@
       }
     }
 
+    // Drifting clouds
+    for (const c of state.clouds) {
+      c.x += c.speed * dt;
+      if (c.x > 850) c.x = -850;
+    }
+
     // Water ripples ambient
     if (Math.random() < dt * 2.5) {
       const a = Math.random() * Math.PI * 2;
@@ -915,11 +981,12 @@
   // ---------- Draw ----------
   function draw() {
     ctx.save();
-    // Ocean background
-    const oceanGrad = ctx.createRadialGradient(width / 2, height / 2, 120, width / 2, height / 2, Math.max(width, height) * 0.72);
-    oceanGrad.addColorStop(0, '#0ea5e9');
-    oceanGrad.addColorStop(0.55, '#0284c7');
-    oceanGrad.addColorStop(1, '#073b5c');
+    // Vibrant tropical ocean background
+    const oceanGrad = ctx.createRadialGradient(width / 2, height / 2, 160, width / 2, height / 2, Math.max(width, height) * 0.78);
+    oceanGrad.addColorStop(0, '#2dd4bf');
+    oceanGrad.addColorStop(0.32, '#06b6d4');
+    oceanGrad.addColorStop(0.62, '#0284c7');
+    oceanGrad.addColorStop(1, '#0c4a6e');
     ctx.fillStyle = oceanGrad;
     ctx.fillRect(0, 0, width, height);
 
@@ -928,10 +995,30 @@
     ctx.translate(width / 2 + sx, height / 2 + sy);
 
     const s = state;
+
+    // Animated outer wave arcs
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.22)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 3; i++) {
+      const wr = SAND_RADIUS + 65 + i * 75 + Math.sin(time * 1.4 + i) * 14;
+      ctx.beginPath();
+      ctx.arc(0, 0, wr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     if (s) {
+      // Sparkling sun glints on water
+      for (const sp of s.sparkles) {
+        const a = 0.25 + 0.65 * Math.pow(Math.max(0, Math.sin(time * 2.6 + sp.phase)), 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${a})`;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       // Water ripples
       for (const rp of s.ripples) {
-        ctx.strokeStyle = `rgba(255,255,255,${rp.life * 0.28})`;
+        ctx.strokeStyle = `rgba(255,255,255,${rp.life * 0.34})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
@@ -939,30 +1026,70 @@
       }
     }
 
-    // Shallow foam ring
-    const foamPulse = Math.sin(time * 2.2) * 8;
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+    // Turquoise shallow lagoon halo
+    const lagoonGrad = ctx.createRadialGradient(0, 0, SAND_RADIUS - 30, 0, 0, SAND_RADIUS + 95);
+    lagoonGrad.addColorStop(0, 'rgba(94, 234, 212, 0.6)');
+    lagoonGrad.addColorStop(0.55, 'rgba(34, 211, 238, 0.28)');
+    lagoonGrad.addColorStop(1, 'rgba(6, 182, 212, 0)');
+    ctx.fillStyle = lagoonGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, SAND_RADIUS + 20 + foamPulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, SAND_RADIUS + 95, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sand beach
-    ctx.fillStyle = '#eab308';
+    // Soft shoreline foam rings
+    const foamPulse = Math.sin(time * 2.2) * 7;
+    ctx.fillStyle = 'rgba(240, 253, 250, 0.55)';
+    ctx.beginPath();
+    ctx.arc(0, 0, SAND_RADIUS + 18 + foamPulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+    ctx.beginPath();
+    ctx.arc(0, 0, SAND_RADIUS + 30 - foamPulse * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wet sand rim
+    ctx.fillStyle = '#d97706';
     ctx.beginPath();
     ctx.arc(0, 0, SAND_RADIUS, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#fde047';
+
+    // Golden beach gradient
+    const sandGrad = ctx.createRadialGradient(0, 0, ISLAND_RADIUS - 10, 0, 0, SAND_RADIUS - 8);
+    sandGrad.addColorStop(0, '#fef08a');
+    sandGrad.addColorStop(0.65, '#fde047');
+    sandGrad.addColorStop(1, '#f59e0b');
+    ctx.fillStyle = sandGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, SAND_RADIUS - 14, 0, Math.PI * 2);
+    ctx.arc(0, 0, SAND_RADIUS - 8, 0, Math.PI * 2);
     ctx.fill();
 
-    // Grass island
-    const grassGrad = ctx.createRadialGradient(0, 0, 30, 0, 0, ISLAND_RADIUS);
-    grassGrad.addColorStop(0, '#4ade80');
+    // Lush layered grass island
+    ctx.fillStyle = '#15803d';
+    ctx.beginPath();
+    ctx.arc(0, 0, ISLAND_RADIUS + 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    const grassGrad = ctx.createRadialGradient(0, 0, 20, 0, 0, ISLAND_RADIUS);
+    grassGrad.addColorStop(0, '#86efac');
+    grassGrad.addColorStop(0.5, '#4ade80');
+    grassGrad.addColorStop(0.88, '#22c55e');
     grassGrad.addColorStop(1, '#16a34a');
     ctx.fillStyle = grassGrad;
     ctx.beginPath();
     ctx.arc(0, 0, ISLAND_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle sunlit inner meadow clearing
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.14)';
+    ctx.beginPath();
+    ctx.arc(-18, -18, 175, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Warm sandy path ring around the central campfire
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.35)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 56, 0, Math.PI * 2);
     ctx.fill();
 
     if (!s) {
@@ -970,16 +1097,72 @@
       return;
     }
 
-    // Rocks
-    for (const rk of s.rocks) {
-      ctx.fillStyle = '#64748b';
+    // Beach seashells & starfish
+    for (const sh of s.shells) {
+      ctx.save();
+      ctx.translate(sh.x, sh.y);
+      ctx.rotate(sh.rot);
+      ctx.fillStyle = sh.color;
       ctx.beginPath();
-      ctx.arc(rk.x, rk.y, rk.r, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, sh.r, sh.r * 0.65, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath();
+      ctx.arc(-sh.r * 0.25, -sh.r * 0.15, sh.r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Grass tufts & colorful wildflowers
+    for (const fl of s.flowers) {
+      if (fl.isGrass) {
+        ctx.strokeStyle = '#15803d';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(fl.x - 3, fl.y + 3);
+        ctx.lineTo(fl.x - 5, fl.y - 4);
+        ctx.moveTo(fl.x, fl.y + 3);
+        ctx.lineTo(fl.x + 1, fl.y - 5);
+        ctx.moveTo(fl.x + 3, fl.y + 3);
+        ctx.lineTo(fl.x + 6, fl.y - 3);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = fl.color;
+        ctx.beginPath();
+        ctx.arc(fl.x, fl.y, fl.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(fl.x, fl.y, fl.r * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Rocks with drop shadows & highlights
+    for (const rk of s.rocks) {
+      ctx.save();
+      ctx.translate(rk.x, rk.y);
+      ctx.rotate(rk.rot || 0);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(3, 5, rk.r * 1.05, rk.r * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = rk.coastal ? '#475569' : '#64748b';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rk.r, rk.r * 0.82, 0, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.fillStyle = '#94a3b8';
       ctx.beginPath();
-      ctx.arc(rk.x - rk.r * 0.25, rk.y - rk.r * 0.25, rk.r * 0.55, 0, Math.PI * 2);
+      ctx.ellipse(-rk.r * 0.24, -rk.r * 0.2, rk.r * 0.56, rk.r * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.45)';
+      ctx.beginPath();
+      ctx.arc(-rk.r * 0.32, -rk.r * 0.28, rk.r * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Central Beacon Campfire
@@ -1060,23 +1243,54 @@
       }
     }
 
-    // Palm Trees
+    // Palm Trees with shadows, coconuts & layered swaying fronds
     for (const t of s.trees) {
       ctx.save();
       ctx.translate(t.x, t.y);
+      // Soft ground shadow
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(8, 10, t.wood > 0 ? 22 : 9, t.wood > 0 ? 15 : 7, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Trunk stump / base
       ctx.fillStyle = '#78350f';
       ctx.beginPath();
-      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = '#a16207';
+      ctx.beginPath();
+      ctx.arc(-1, -1, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
       if (t.wood > 0) {
-        const sway = Math.sin(time * 1.8 + t.swayOffset) * 2.5;
+        const sway = Math.sin(time * 1.8 + t.swayOffset) * 3;
         ctx.translate(sway, 0);
+        // Coconuts cluster
+        ctx.fillStyle = '#713f12';
+        ctx.beginPath();
+        ctx.arc(-3, 2, 3.2, 0, Math.PI * 2);
+        ctx.arc(3, 2, 3.2, 0, Math.PI * 2);
+        ctx.arc(0, -3, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer dark fronds
         for (let i = 0; i < 6; i++) {
           ctx.save();
-          ctx.rotate((i / 6) * Math.PI * 2);
-          ctx.fillStyle = i % 2 === 0 ? '#15803d' : '#22c55e';
+          ctx.rotate((i / 6) * Math.PI * 2 + Math.sin(time * 1.5 + t.swayOffset) * 0.04);
+          ctx.fillStyle = i % 2 === 0 ? '#14532d' : '#15803d';
           ctx.beginPath();
-          ctx.ellipse(12, 0, 12, 5, 0, 0, Math.PI * 2);
+          ctx.ellipse(15, 0, 15, 5.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        // Inner bright fronds
+        for (let i = 0; i < 6; i++) {
+          ctx.save();
+          ctx.rotate((i / 6) * Math.PI * 2 + 0.52 + Math.sin(time * 1.5 + t.swayOffset) * 0.05);
+          ctx.fillStyle = i % 2 === 0 ? '#22c55e' : '#4ade80';
+          ctx.beginPath();
+          ctx.ellipse(11, 0, 11, 4, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
@@ -1166,6 +1380,21 @@
       ctx.fillText(fl.text, fl.x, fl.y);
     }
     ctx.globalAlpha = 1;
+
+    // Soft drifting clouds / atmosphere
+    for (const c of s.clouds) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(c.scale, c.scale);
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.11 * (1 - s.nightFactor * 0.5)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 42, 0, Math.PI * 2);
+      ctx.arc(34, -10, 32, 0, Math.PI * 2);
+      ctx.arc(-36, -6, 28, 0, Math.PI * 2);
+      ctx.arc(14, 16, 30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.restore();
 
