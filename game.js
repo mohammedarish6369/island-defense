@@ -129,6 +129,7 @@
   const PLAYABLE_RADIUS = ISLAND_RADIUS + 20;
   const COSTS = {
     wall: { gold: 0, wood: 10 },
+    barricade: { gold: 10, wood: 10 },
     archer: { gold: 20, wood: 15 },
     cannon: { gold: 40, wood: 25 },
     repair: { gold: 15, wood: 10 },
@@ -527,6 +528,17 @@
         maxHp: 160,
         hitFlash: 0,
       });
+    } else if (activeTool === 'barricade') {
+      state.structures.push({
+        type: 'barricade',
+        x: wx,
+        y: wy,
+        r: 19,
+        hp: 210,
+        maxHp: 210,
+        thorns: 14,
+        hitFlash: 0,
+      });
     } else if (activeTool === 'archer') {
       state.structures.push({
         type: 'archer',
@@ -631,9 +643,10 @@
 
     if (k === 'q') setTool('shoot');
     else if (k === '1') setTool('wall');
-    else if (k === '2') setTool('archer');
-    else if (k === '3') setTool('cannon');
-    else if (k === '4') setTool('repair');
+    else if (k === '2') setTool('barricade');
+    else if (k === '3') setTool('archer');
+    else if (k === '4') setTool('cannon');
+    else if (k === '5') setTool('repair');
     else if (k === 'u') upgradeDamage();
     else if (k === 'i') upgradeSpeed();
     else if (k === 'e') chopNearbyTree();
@@ -694,6 +707,29 @@
 
   window.addEventListener('mouseup', () => {
     mouse.down = false;
+  });
+
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (mode !== 'playing' || !state) return;
+    const rect = canvas.getBoundingClientRect();
+    const wx = e.clientX - rect.left - width / 2;
+    const wy = e.clientY - rect.top - height / 2;
+    for (let i = state.structures.length - 1; i >= 0; i--) {
+      const s = state.structures[i];
+      if (dist(wx, wy, s.x, s.y) <= s.r + 10) {
+        const cost = COSTS[s.type] || { gold: 0, wood: 0 };
+        const rg = Math.floor(cost.gold * 0.5);
+        const rw = Math.floor(cost.wood * 0.5);
+        state.gold += rg;
+        state.wood += rw;
+        spawnParticles(s.x, s.y, '#fcd34d', 8, 80);
+        addFloater(s.x, s.y - 16, `Salvaged +${rg}G +${rw}W`, '#fde68a');
+        state.structures.splice(i, 1);
+        syncHud();
+        break;
+      }
+    }
   });
 
   buildBtns.forEach((b) => {
@@ -962,8 +998,15 @@
         e.atkCd = 0.9;
         shake = Math.min(8, shake + (targetKind === 'player' ? 4 : 2));
         spawnParticles(target.x, target.y, '#ef4444', 5, 80);
-        if (targetKind === 'structure' && target.hp <= 0) {
-          state.structures = state.structures.filter((s) => s !== target);
+        if (targetKind === 'structure') {
+          if (target.type === 'barricade' && target.thorns) {
+            e.hp -= target.thorns;
+            e.hitFlash = 1;
+            spawnParticles(e.x, e.y, '#fbbf24', 4, 65);
+          }
+          if (target.hp <= 0) {
+            state.structures = state.structures.filter((s) => s !== target);
+          }
         }
       }
     }
@@ -1283,6 +1326,28 @@
         ctx.strokeStyle = '#a16207';
         ctx.lineWidth = 3;
         ctx.strokeRect(-16, -16, 32, 32);
+      } else if (st.type === 'barricade') {
+        ctx.fillStyle = st.hitFlash > 0 ? '#ffffff' : '#92400e';
+        ctx.fillRect(-17, -9, 34, 18);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-17, -9, 34, 18);
+        // Spikes
+        ctx.fillStyle = '#cbd5e1';
+        for (const sx of [-11, 0, 11]) {
+          ctx.beginPath();
+          ctx.moveTo(sx - 4, -9);
+          ctx.lineTo(sx, -18);
+          ctx.lineTo(sx + 4, -9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(sx - 4, 9);
+          ctx.lineTo(sx, 18);
+          ctx.lineTo(sx + 4, 9);
+          ctx.closePath();
+          ctx.fill();
+        }
       } else if (st.type === 'archer') {
         ctx.fillStyle = '#475569';
         ctx.beginPath();
@@ -1374,11 +1439,23 @@
       ctx.restore();
     }
 
-    // Placement ghost
+    // Placement ghost with tower range preview
     if (mode === 'playing' && activeTool !== 'shoot' && activeTool !== 'repair') {
       const dC = Math.hypot(mouse.worldX, mouse.worldY);
       const valid = dC >= 52 && dC <= ISLAND_RADIUS - 12;
       ctx.save();
+      if (activeTool === 'archer' || activeTool === 'cannon') {
+        const range = activeTool === 'cannon' ? 265 : 245;
+        ctx.strokeStyle = valid ? 'rgba(74, 222, 128, 0.55)' : 'rgba(248, 113, 113, 0.55)';
+        ctx.fillStyle = valid ? 'rgba(74, 222, 128, 0.08)' : 'rgba(248, 113, 113, 0.08)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(mouse.worldX, mouse.worldY, range, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.globalAlpha = 0.45;
       ctx.fillStyle = valid ? '#4ade80' : '#ef4444';
       ctx.beginPath();
