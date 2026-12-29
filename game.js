@@ -1057,6 +1057,17 @@
           }
         }
       }
+
+      // Prevent enemies from overlapping/passing through defensive structures
+      for (const s of state.structures) {
+        const ds = dist(e.x, e.y, s.x, s.y);
+        const minSep = e.r + s.r + 1;
+        if (ds > 0 && ds < minSep) {
+          const ang = Math.atan2(e.y - s.y, e.x - s.x);
+          e.x = s.x + Math.cos(ang) * minSep;
+          e.y = s.y + Math.sin(ang) * minSep;
+        }
+      }
     }
 
     // Drifting clouds
@@ -1113,18 +1124,18 @@
         spawnParticles(wx + (Math.random() - 0.5) * 40, wy + (Math.random() - 0.5) * 40, '#e0f2fe', 1, 55);
       }
 
-      // Walls & barricades absorb wave power
+      // Walls, barricades & towers collide with and block/reduce tidal wave damage
       for (const st of state.structures) {
         if (tw.hitStructs.has(st)) continue;
         if (dist(wx, wy, st.x, st.y) < st.r + 36) {
           tw.hitStructs.add(st);
-          const dmg = (st.type === 'wall' || st.type === 'barricade') ? 16 * tw.power : 22 * tw.power;
+          const isShield = st.type === 'wall' || st.type === 'barricade';
+          const dmg = Math.round((isShield ? 14 : 20) * tw.power);
           st.hp -= dmg;
           st.hitFlash = 1;
-          if (st.type === 'wall' || st.type === 'barricade') {
-            tw.power *= 0.45;
-            spawnParticles(st.x, st.y, '#bae6fd', 8, 100);
-          }
+          tw.power *= isShield ? 0.4 : 0.65;
+          spawnParticles(st.x, st.y, '#bae6fd', 8, 100);
+          addFloater(st.x, st.y - 20, isShield ? `Blocked! -${dmg}` : `Reduced -${dmg}`, '#7dd3fc');
           if (st.hp <= 0) {
             state.structures = state.structures.filter((x) => x !== st);
           }
@@ -1168,22 +1179,29 @@
           spawnParticles(ls.x, ls.y, '#fef08a', 16, 170);
           spawnParticles(ls.x, ls.y, '#93c5fd', 10, 120);
 
-          if (dist(ls.x, ls.y, p.x, p.y) < ls.r + p.r) {
-            p.hp -= 18;
-            p.hitFlash = 1;
-            addFloater(p.x, p.y - 24, '-18 Storm!', '#fef08a');
-          }
-          if (dist(ls.x, ls.y, b.x, b.y) < ls.r + b.r) {
-            b.hp -= 22;
-            b.hitFlash = 1;
-          }
+          // Check if any structure shelters the strike area
+          let shielded = false;
           for (let j = state.structures.length - 1; j >= 0; j--) {
             const st = state.structures[j];
             if (dist(ls.x, ls.y, st.x, st.y) < ls.r + st.r) {
-              st.hp -= 26;
+              shielded = true;
+              const sDmg = (st.type === 'wall' || st.type === 'barricade') ? 20 : 24;
+              st.hp -= sDmg;
               st.hitFlash = 1;
+              addFloater(st.x, st.y - 20, `Absorbed -${sDmg}`, '#fde68a');
               if (st.hp <= 0) state.structures.splice(j, 1);
             }
+          }
+          if (dist(ls.x, ls.y, p.x, p.y) < ls.r + p.r) {
+            const pDmg = shielded ? 9 : 18;
+            p.hp -= pDmg;
+            p.hitFlash = 1;
+            addFloater(p.x, p.y - 24, shielded ? `-${pDmg} (Shielded)` : `-${pDmg} Storm!`, '#fef08a');
+          }
+          if (dist(ls.x, ls.y, b.x, b.y) < ls.r + b.r) {
+            const bDmg = shielded ? 11 : 22;
+            b.hp -= bDmg;
+            b.hitFlash = 1;
           }
           for (const e of state.enemies) {
             if (dist(ls.x, ls.y, e.x, e.y) < ls.r + e.r) {
