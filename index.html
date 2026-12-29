@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Island Defense</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD -->
+    <div id="hud-top" class="hud hidden">
+      <div class="hud-group">
+        <div class="stat-pill" title="Player Health">
+          <span class="icon">❤️</span>
+          <div class="bar-wrap"><div id="hp-bar" class="bar hp"></div></div>
+          <span id="hp-text">100</span>
+        </div>
+        <div class="stat-pill" title="Beacon Fire Health">
+          <span class="icon">🔥</span>
+          <div class="bar-wrap"><div id="beacon-bar" class="bar beacon"></div></div>
+          <span id="beacon-text">200</span>
+        </div>
+      </div>
+
+      <div class="hud-group center-pill">
+        <div class="wave-badge">
+          <span id="phase-label">DAY</span>
+          <strong id="wave-text">WAVE 1</strong>
+        </div>
+        <div id="wave-timer" class="timer-text">Prep: 10s</div>
+      </div>
+
+      <div class="hud-group">
+        <div class="res-pill" title="Gold">
+          <span class="icon">🪙</span>
+          <span id="gold-text">40</span>
+        </div>
+        <div class="res-pill" title="Wood">
+          <span class="icon">🪵</span>
+          <span id="wood-text">25</span>
+        </div>
+        <div class="res-pill" title="Score">
+          <span class="icon">⭐</span>
+          <span id="score-text">0</span>
+        </div>
+        <button id="mute-btn" class="icon-btn" title="Toggle Sound">🔊</button>
+        <button id="pause-btn" class="icon-btn" title="Pause (P)">⏸️</button>
+      </div>
+    </div>
+
+    <!-- Bottom Build & Upgrade Bar -->
+    <div id="hud-bottom" class="hud hidden">
+      <div class="build-bar">
+        <button class="build-btn active" data-tool="shoot">
+          <span class="key">Q</span>
+          <span class="b-icon">🏹</span>
+          <span class="b-name">Attack</span>
+          <span class="b-cost">Free</span>
+        </button>
+        <button class="build-btn" data-tool="wall">
+          <span class="key">1</span>
+          <span class="b-icon">🪵</span>
+          <span class="b-name">Wall</span>
+          <span class="b-cost">10W</span>
+        </button>
+        <button class="build-btn" data-tool="archer">
+          <span class="key">2</span>
+          <span class="b-icon">🗼</span>
+          <span class="b-name">Archer</span>
+          <span class="b-cost">20G 15W</span>
+        </button>
+        <button class="build-btn" data-tool="cannon">
+          <span class="key">3</span>
+          <span class="b-icon">💣</span>
+          <span class="b-name">Cannon</span>
+          <span class="b-cost">40G 25W</span>
+        </button>
+        <button class="build-btn" data-tool="repair">
+          <span class="key">4</span>
+          <span class="b-icon">🛠️</span>
+          <span class="b-name">Heal Fire</span>
+          <span class="b-cost">15G 10W</span>
+        </button>
+        <div class="divider"></div>
+        <button class="build-btn upgrade" id="upg-dmg-btn">
+          <span class="key">U</span>
+          <span class="b-icon">⚔️</span>
+          <span class="b-name">+Damage</span>
+          <span class="b-cost" id="upg-dmg-cost">30G</span>
+        </button>
+        <button class="build-btn upgrade" id="upg-spd-btn">
+          <span class="key">I</span>
+          <span class="b-icon">⚡</span>
+          <span class="b-name">+Fire Rate</span>
+          <span class="b-cost" id="upg-spd-cost">30G</span>
+        </button>
+      </div>
+      <div class="hint-line">
+        WASD / Arrows: Move • Click/Hold: Shoot or Place • Space: Dash • E: Chop nearby tree • P: Pause
+      </div>
+    </div>
+
+    <!-- Title Screen -->
+    <div id="title-screen" class="overlay">
+      <div class="card">
+        <div class="badge">2D SURVIVAL DEFENSE</div>
+        <h1>ISLAND DEFENSE</h1>
+        <p class="subtitle">
+          Protect the central beacon fire from waves of ocean raiders. Gather wood, build towers, and survive as long as you can!
+        </p>
+        <div class="controls-grid">
+          <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</div>
+          <div><kbd>Mouse</kbd> Aim &amp; Shoot</div>
+          <div><kbd>Space</kbd> Dash</div>
+          <div><kbd>1</kbd>–<kbd>4</kbd> Build &amp; Repair</div>
+          <div><kbd>E</kbd> Chop Palm Trees</div>
+          <div><kbd>U</kbd> / <kbd>I</kbd> Upgrade Weapon</div>
+        </div>
+        <button id="start-btn" class="primary-btn">PLAY</button>
+        <div class="highscore-line">Best Score: <span id="best-score-title">0</span></div>
+      </div>
+    </div>
+
+    <!-- Pause Screen -->
+    <div id="pause-screen" class="overlay hidden">
+      <div class="card small">
+        <h2>PAUSED</h2>
+        <button id="resume-btn" class="primary-btn">RESUME</button>
+        <button id="restart-pause-btn" class="secondary-btn">RESTART</button>
+      </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameover-screen" class="overlay hidden">
+      <div class="card small">
+        <h2 class="danger">ISLAND FALLEN</h2>
+        <p id="gameover-reason" class="subtitle">The beacon fire was extinguished.</p>
+        <div class="stats-summary">
+          <div><span>Waves Survived</span><strong id="final-wave">0</strong></div>
+          <div><span>Enemies Defeated</span><strong id="final-kills">0</strong></div>
+          <div><span>Score</span><strong id="final-score">0</strong></div>
+          <div><span>Best Score</span><strong id="final-best">0</strong></div>
+        </div>
+        <button id="restart-btn" class="primary-btn">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

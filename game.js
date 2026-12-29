@@ -1,0 +1,1191 @@
+(() => {
+  'use strict';
+
+  // ---------- DOM ----------
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const hudTop = document.getElementById('hud-top');
+  const hudBottom = document.getElementById('hud-bottom');
+  const titleScreen = document.getElementById('title-screen');
+  const pauseScreen = document.getElementById('pause-screen');
+  const gameoverScreen = document.getElementById('gameover-screen');
+
+  const hpBar = document.getElementById('hp-bar');
+  const hpText = document.getElementById('hp-text');
+  const beaconBar = document.getElementById('beacon-bar');
+  const beaconText = document.getElementById('beacon-text');
+  const phaseLabel = document.getElementById('phase-label');
+  const waveText = document.getElementById('wave-text');
+  const waveTimer = document.getElementById('wave-timer');
+  const goldText = document.getElementById('gold-text');
+  const woodText = document.getElementById('wood-text');
+  const scoreText = document.getElementById('score-text');
+  const upgDmgCostEl = document.getElementById('upg-dmg-cost');
+  const upgSpdCostEl = document.getElementById('upg-spd-cost');
+  const bestScoreTitle = document.getElementById('best-score-title');
+
+  const muteBtn = document.getElementById('mute-btn');
+  const pauseBtn = document.getElementById('pause-btn');
+  const startBtn = document.getElementById('start-btn');
+  const resumeBtn = document.getElementById('resume-btn');
+  const restartPauseBtn = document.getElementById('restart-pause-btn');
+  const restartBtn = document.getElementById('restart-btn');
+  const upgDmgBtn = document.getElementById('upg-dmg-btn');
+  const upgSpdBtn = document.getElementById('upg-spd-btn');
+  const buildBtns = Array.from(document.querySelectorAll('.build-btn[data-tool]'));
+
+  const finalWave = document.getElementById('final-wave');
+  const finalKills = document.getElementById('final-kills');
+  const finalScore = document.getElementById('final-score');
+  const finalBest = document.getElementById('final-best');
+  const gameoverReason = document.getElementById('gameover-reason');
+
+  // ---------- Audio (Web Audio API) ----------
+  let audioCtx = null;
+  let muted = false;
+
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playSound(type) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === 'shoot') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(190, now + 0.08);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    } else if (type === 'hit') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(170, now);
+      osc.frequency.exponentialRampToValueAtTime(70, now + 0.06);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    } else if (type === 'boom') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(120, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.25);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    } else if (type === 'build') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(300, now);
+      osc.frequency.exponentialRampToValueAtTime(560, now + 0.11);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (type === 'wave') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.setValueAtTime(220, now + 0.18);
+      osc.frequency.exponentialRampToValueAtTime(160, now + 0.5);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+      osc.start(now);
+      osc.stop(now + 0.52);
+    } else if (type === 'chop') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(95, now + 0.07);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    } else if (type === 'gameover') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(65, now + 0.65);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+      osc.start(now);
+      osc.stop(now + 0.7);
+    }
+  }
+
+  // ---------- Constants ----------
+  const STORAGE_KEY = 'island_defense_best_score';
+  const ISLAND_RADIUS = 330;
+  const SAND_RADIUS = 385;
+  const COSTS = {
+    wall: { gold: 0, wood: 10 },
+    archer: { gold: 20, wood: 15 },
+    cannon: { gold: 40, wood: 25 },
+    repair: { gold: 15, wood: 10 },
+  };
+
+  // ---------- State ----------
+  let width = 1280;
+  let height = 720;
+  let dpr = 1;
+  let mode = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
+  let time = 0;
+  let lastFrame = 0;
+  let shake = 0;
+  let bestScore = Number(localStorage.getItem(STORAGE_KEY) || 0);
+  bestScoreTitle.textContent = String(bestScore);
+
+  const keys = new Set();
+  const mouse = { x: 0, y: 0, worldX: 0, worldY: 0, down: false };
+  let activeTool = 'shoot';
+
+  let state = null;
+
+  function makeInitialState() {
+    const trees = [];
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      const dist = 135 + Math.random() * 145;
+      trees.push({
+        x: Math.cos(angle) * dist,
+        y: Math.sin(angle) * dist,
+        r: 18,
+        wood: 15,
+        maxWood: 15,
+        regrow: 0,
+        swayOffset: Math.random() * Math.PI * 2,
+      });
+    }
+
+    const rocks = [];
+    for (let i = 0; i < 8; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 100 + Math.random() * 185;
+      rocks.push({
+        x: Math.cos(angle) * dist,
+        y: Math.sin(angle) * dist,
+        r: 10 + Math.random() * 8,
+      });
+    }
+
+    return {
+      player: {
+        x: 0,
+        y: 65,
+        r: 14,
+        angle: -Math.PI / 2,
+        hp: 100,
+        maxHp: 100,
+        speed: 195,
+        dashCd: 0,
+        dashTimer: 0,
+        dashVx: 0,
+        dashVy: 0,
+        shootCd: 0,
+        damage: 22,
+        fireRate: 0.28, // seconds per shot
+        hitFlash: 0,
+      },
+      beacon: {
+        x: 0,
+        y: 0,
+        r: 26,
+        hp: 200,
+        maxHp: 200,
+        hitFlash: 0,
+      },
+      gold: 40,
+      wood: 25,
+      score: 0,
+      kills: 0,
+      wave: 1,
+      phase: 'prep', // 'prep' | 'wave'
+      prepTimer: 8,
+      toSpawn: 0,
+      spawnTimer: 0,
+      dmgLevel: 1,
+      spdLevel: 1,
+      dmgCost: 30,
+      spdCost: 30,
+      enemies: [],
+      projectiles: [],
+      structures: [],
+      trees,
+      rocks,
+      particles: [],
+      floaters: [],
+      ripples: [],
+      nightFactor: 0,
+    };
+  }
+
+  // ---------- Resize ----------
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function updateMouseWorld() {
+    mouse.worldX = mouse.x - width / 2;
+    mouse.worldY = mouse.y - height / 2;
+  }
+
+  // ---------- Helpers ----------
+  function dist(ax, ay, bx, by) {
+    return Math.hypot(bx - ax, by - ay);
+  }
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function addFloater(x, y, text, color = '#fde047') {
+    state.floaters.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+  }
+
+  function spawnParticles(x, y, color, count = 8, speed = 110) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = speed * (0.4 + Math.random() * 0.8);
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        r: 2 + Math.random() * 3.5,
+        color,
+        life: 0.35 + Math.random() * 0.25,
+        maxLife: 0.6,
+      });
+    }
+  }
+
+  function canAfford(cost) {
+    return state.gold >= cost.gold && state.wood >= cost.wood;
+  }
+
+  function spend(cost) {
+    state.gold -= cost.gold;
+    state.wood -= cost.wood;
+  }
+
+  function setTool(tool) {
+    activeTool = tool;
+    buildBtns.forEach((b) => {
+      b.classList.toggle('active', b.dataset.tool === tool);
+    });
+  }
+
+  function syncHud() {
+    if (!state) return;
+    const p = state.player;
+    const b = state.beacon;
+    hpBar.style.width = `${clamp((p.hp / p.maxHp) * 100, 0, 100)}%`;
+    hpText.textContent = Math.ceil(p.hp);
+    beaconBar.style.width = `${clamp((b.hp / b.maxHp) * 100, 0, 100)}%`;
+    beaconText.textContent = Math.ceil(b.hp);
+    goldText.textContent = state.gold;
+    woodText.textContent = state.wood;
+    scoreText.textContent = state.score;
+    waveText.textContent = `WAVE ${state.wave}`;
+    upgDmgCostEl.textContent = `${state.dmgCost}G`;
+    upgSpdCostEl.textContent = `${state.spdCost}G`;
+
+    if (state.phase === 'prep') {
+      phaseLabel.textContent = 'DAY';
+      phaseLabel.classList.remove('night');
+      waveTimer.textContent = `Prep: ${Math.ceil(state.prepTimer)}s`;
+    } else {
+      phaseLabel.textContent = 'NIGHT';
+      phaseLabel.classList.add('night');
+      waveTimer.textContent = `Enemies: ${state.enemies.length + state.toSpawn}`;
+    }
+  }
+
+  // ---------- Actions ----------
+  function startGame() {
+    ensureAudio();
+    state = makeInitialState();
+    mode = 'playing';
+    setTool('shoot');
+    titleScreen.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    hudTop.classList.remove('hidden');
+    hudBottom.classList.remove('hidden');
+    syncHud();
+  }
+
+  function togglePause() {
+    if (mode === 'playing') {
+      mode = 'paused';
+      pauseScreen.classList.remove('hidden');
+    } else if (mode === 'paused') {
+      mode = 'playing';
+      pauseScreen.classList.add('hidden');
+      lastFrame = performance.now();
+    }
+  }
+
+  function triggerGameOver(reason) {
+    mode = 'gameover';
+    playSound('gameover');
+    if (state.score > bestScore) {
+      bestScore = state.score;
+      localStorage.setItem(STORAGE_KEY, String(bestScore));
+      bestScoreTitle.textContent = String(bestScore);
+    }
+    gameoverReason.textContent = reason;
+    finalWave.textContent = String(state.wave);
+    finalKills.textContent = String(state.kills);
+    finalScore.textContent = String(state.score);
+    finalBest.textContent = String(bestScore);
+    gameoverScreen.classList.remove('hidden');
+  }
+
+  function upgradeDamage() {
+    if (mode !== 'playing' || !state) return;
+    if (state.gold < state.dmgCost) {
+      addFloater(state.player.x, state.player.y - 24, 'Need Gold!', '#f87171');
+      return;
+    }
+    state.gold -= state.dmgCost;
+    state.dmgLevel++;
+    state.player.damage = Math.round(state.player.damage * 1.28);
+    state.dmgCost = Math.round(state.dmgCost * 1.55);
+    playSound('build');
+    addFloater(state.player.x, state.player.y - 28, `Damage Lv.${state.dmgLevel}!`, '#38bdf8');
+    syncHud();
+  }
+
+  function upgradeSpeed() {
+    if (mode !== 'playing' || !state) return;
+    if (state.gold < state.spdCost) {
+      addFloater(state.player.x, state.player.y - 24, 'Need Gold!', '#f87171');
+      return;
+    }
+    state.gold -= state.spdCost;
+    state.spdLevel++;
+    state.player.fireRate = Math.max(0.09, state.player.fireRate * 0.84);
+    state.spdCost = Math.round(state.spdCost * 1.6);
+    playSound('build');
+    addFloater(state.player.x, state.player.y - 28, `Fire Rate Lv.${state.spdLevel}!`, '#38bdf8');
+    syncHud();
+  }
+
+  function chopNearbyTree() {
+    if (mode !== 'playing' || !state) return;
+    let bestTree = null;
+    let bestD = 72;
+    for (const t of state.trees) {
+      if (t.wood <= 0) continue;
+      const d = dist(state.player.x, state.player.y, t.x, t.y);
+      if (d < bestD) {
+        bestD = d;
+        bestTree = t;
+      }
+    }
+    if (bestTree) {
+      const gained = Math.min(5, bestTree.wood);
+      bestTree.wood -= gained;
+      if (bestTree.wood <= 0) bestTree.regrow = 18;
+      state.wood += gained;
+      state.score += gained * 2;
+      playSound('chop');
+      spawnParticles(bestTree.x, bestTree.y, '#84cc16', 7, 90);
+      addFloater(bestTree.x, bestTree.y - 20, `+${gained} Wood`, '#a3e635');
+      syncHud();
+    }
+  }
+
+  function tryPlaceOrHeal(wx, wy) {
+    if (activeTool === 'repair') {
+      const cost = COSTS.repair;
+      if (!canAfford(cost)) {
+        addFloater(wx, wy - 16, 'Need 15G 10W', '#f87171');
+        return;
+      }
+      spend(cost);
+      state.beacon.hp = Math.min(state.beacon.maxHp, state.beacon.hp + 60);
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + 35);
+      playSound('build');
+      spawnParticles(0, 0, '#fde047', 16, 130);
+      addFloater(0, -34, '+60 Fire / +35 HP', '#fde047');
+      syncHud();
+      return;
+    }
+
+    const dCenter = Math.hypot(wx, wy);
+    if (dCenter < 52 || dCenter > ISLAND_RADIUS - 12) {
+      addFloater(wx, wy - 12, 'Place on Island!', '#fca5a5');
+      return;
+    }
+
+    for (const s of state.structures) {
+      if (dist(wx, wy, s.x, s.y) < 34) {
+        addFloater(wx, wy - 12, 'Too Close!', '#fca5a5');
+        return;
+      }
+    }
+
+    const cost = COSTS[activeTool];
+    if (!canAfford(cost)) {
+      addFloater(wx, wy - 12, 'Not Enough Resources', '#f87171');
+      return;
+    }
+
+    spend(cost);
+    if (activeTool === 'wall') {
+      state.structures.push({
+        type: 'wall',
+        x: wx,
+        y: wy,
+        r: 18,
+        hp: 160,
+        maxHp: 160,
+        hitFlash: 0,
+      });
+    } else if (activeTool === 'archer') {
+      state.structures.push({
+        type: 'archer',
+        x: wx,
+        y: wy,
+        r: 17,
+        hp: 110,
+        maxHp: 110,
+        range: 245,
+        cd: 0,
+        fireRate: 0.65,
+        angle: 0,
+        hitFlash: 0,
+      });
+    } else if (activeTool === 'cannon') {
+      state.structures.push({
+        type: 'cannon',
+        x: wx,
+        y: wy,
+        r: 19,
+        hp: 140,
+        maxHp: 140,
+        range: 265,
+        cd: 0,
+        fireRate: 1.55,
+        angle: 0,
+        hitFlash: 0,
+      });
+    }
+    playSound('build');
+    spawnParticles(wx, wy, '#fcd34d', 10, 90);
+    syncHud();
+  }
+
+  function shootPlayer() {
+    const p = state.player;
+    const angle = Math.atan2(mouse.worldY - p.y, mouse.worldX - p.x);
+    p.angle = angle;
+    const speed = 560;
+    state.projectiles.push({
+      x: p.x + Math.cos(angle) * 18,
+      y: p.y + Math.sin(angle) * 18,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      damage: p.damage,
+      r: 5,
+      life: 1.1,
+      color: '#fef08a',
+      splash: 0,
+      fromPlayer: true,
+    });
+    p.shootCd = p.fireRate;
+    playSound('shoot');
+  }
+
+  function spawnEnemy() {
+    const angle = Math.random() * Math.PI * 2;
+    const spawnDist = SAND_RADIUS + 110;
+    const roll = Math.random();
+    let type = 'raider';
+    if (state.wave >= 3 && roll > 0.78) type = 'brute';
+    else if (state.wave >= 2 && roll > 0.5) type = 'skirmisher';
+
+    const scale = 1 + (state.wave - 1) * 0.14;
+    const cfg = {
+      raider: { r: 13, hp: 42 * scale, speed: 68, dmg: 12, gold: 8, wood: 4, color: '#ef4444' },
+      skirmisher: { r: 10, hp: 26 * scale, speed: 105, dmg: 9, gold: 10, wood: 3, color: '#f97316' },
+      brute: { r: 19, hp: 115 * scale, speed: 46, dmg: 24, gold: 18, wood: 8, color: '#991b1b' },
+    }[type];
+
+    state.enemies.push({
+      type,
+      x: Math.cos(angle) * spawnDist,
+      y: Math.sin(angle) * spawnDist,
+      r: cfg.r,
+      hp: cfg.hp,
+      maxHp: cfg.hp,
+      speed: cfg.speed,
+      dmg: cfg.dmg,
+      gold: cfg.gold,
+      wood: cfg.wood,
+      color: cfg.color,
+      atkCd: 0,
+      hitFlash: 0,
+    });
+  }
+
+  // ---------- Input Listeners ----------
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    keys.add(k);
+
+    if (k === 'p' && (mode === 'playing' || mode === 'paused')) {
+      togglePause();
+      return;
+    }
+    if (mode !== 'playing') return;
+
+    if (k === 'q') setTool('shoot');
+    else if (k === '1') setTool('wall');
+    else if (k === '2') setTool('archer');
+    else if (k === '3') setTool('cannon');
+    else if (k === '4') setTool('repair');
+    else if (k === 'u') upgradeDamage();
+    else if (k === 'i') upgradeSpeed();
+    else if (k === 'e') chopNearbyTree();
+    else if (k === ' ' || k === 'shift') {
+      const p = state.player;
+      if (p.dashCd <= 0) {
+        let dx = 0;
+        let dy = 0;
+        if (keys.has('w') || keys.has('arrowup')) dy -= 1;
+        if (keys.has('s') || keys.has('arrowdown')) dy += 1;
+        if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
+        if (keys.has('d') || keys.has('arrowright')) dx += 1;
+        const len = Math.hypot(dx, dy);
+        if (len > 0) {
+          p.dashVx = (dx / len) * 520;
+          p.dashVy = (dy / len) * 520;
+        } else {
+          const a = Math.atan2(mouse.worldY - p.y, mouse.worldX - p.x);
+          p.dashVx = Math.cos(a) * 520;
+          p.dashVy = Math.sin(a) * 520;
+        }
+        p.dashTimer = 0.16;
+        p.dashCd = 1.6;
+        spawnParticles(p.x, p.y, '#e0f2fe', 8, 90);
+      }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.key.toLowerCase());
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+    updateMouseWorld();
+  });
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    ensureAudio();
+    mouse.down = true;
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+    updateMouseWorld();
+
+    if (mode === 'playing' && activeTool !== 'shoot') {
+      tryPlaceOrHeal(mouse.worldX, mouse.worldY);
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    mouse.down = false;
+  });
+
+  buildBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      ensureAudio();
+      setTool(b.dataset.tool);
+    });
+  });
+
+  startBtn.addEventListener('click', startGame);
+  resumeBtn.addEventListener('click', togglePause);
+  pauseBtn.addEventListener('click', togglePause);
+  restartPauseBtn.addEventListener('click', startGame);
+  restartBtn.addEventListener('click', startGame);
+  upgDmgBtn.addEventListener('click', upgradeDamage);
+  upgSpdBtn.addEventListener('click', upgradeSpeed);
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  });
+
+  // ---------- Update ----------
+  function update(dt) {
+    if (mode !== 'playing' || !state) return;
+
+    const p = state.player;
+    const b = state.beacon;
+
+    // Night factor smooth transition
+    const targetNight = state.phase === 'wave' ? 1 : 0;
+    state.nightFactor += (targetNight - state.nightFactor) * Math.min(1, dt * 1.5);
+
+    if (shake > 0) shake = Math.max(0, shake - dt * 28);
+
+    // Phase & wave logic
+    if (state.phase === 'prep') {
+      state.prepTimer -= dt;
+      if (state.prepTimer <= 0) {
+        state.phase = 'wave';
+        state.toSpawn = 5 + state.wave * 3;
+        state.spawnTimer = 0.2;
+        playSound('wave');
+        addFloater(0, -60, `WAVE ${state.wave}`, '#fde047');
+      }
+    } else {
+      if (state.toSpawn > 0) {
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          spawnEnemy();
+          state.toSpawn--;
+          state.spawnTimer = Math.max(0.35, 1.25 - state.wave * 0.08);
+        }
+      } else if (state.enemies.length === 0) {
+        const bonusGold = 18 + state.wave * 5;
+        const bonusWood = 10 + state.wave * 2;
+        state.gold += bonusGold;
+        state.wood += bonusWood;
+        state.score += state.wave * 50;
+        addFloater(0, -52, `Wave Clear! +${bonusGold}G +${bonusWood}W`, '#4ade80');
+        state.wave++;
+        state.phase = 'prep';
+        state.prepTimer = 9;
+      }
+    }
+
+    // Player movement
+    p.dashCd = Math.max(0, p.dashCd - dt);
+    p.shootCd = Math.max(0, p.shootCd - dt);
+    p.hitFlash = Math.max(0, p.hitFlash - dt * 4);
+    b.hitFlash = Math.max(0, b.hitFlash - dt * 4);
+
+    if (p.dashTimer > 0) {
+      p.dashTimer -= dt;
+      p.x += p.dashVx * dt;
+      p.y += p.dashVy * dt;
+    } else {
+      let mx = 0;
+      let my = 0;
+      if (keys.has('w') || keys.has('arrowup')) my -= 1;
+      if (keys.has('s') || keys.has('arrowdown')) my += 1;
+      if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
+      if (keys.has('d') || keys.has('arrowright')) mx += 1;
+      const len = Math.hypot(mx, my);
+      if (len > 0) {
+        p.x += (mx / len) * p.speed * dt;
+        p.y += (my / len) * p.speed * dt;
+      }
+    }
+
+    // Keep player on island/sand
+    const pDist = Math.hypot(p.x, p.y);
+    if (pDist > SAND_RADIUS - p.r) {
+      p.x = (p.x / pDist) * (SAND_RADIUS - p.r);
+      p.y = (p.y / pDist) * (SAND_RADIUS - p.r);
+    }
+    // Keep player out of beacon core
+    const pBeacon = dist(p.x, p.y, b.x, b.y);
+    if (pBeacon < p.r + b.r) {
+      const ang = Math.atan2(p.y - b.y, p.x - b.x);
+      p.x = Math.cos(ang) * (p.r + b.r);
+      p.y = Math.sin(ang) * (p.r + b.r);
+    }
+
+    p.angle = Math.atan2(mouse.worldY - p.y, mouse.worldX - p.x);
+
+    if (mouse.down && activeTool === 'shoot' && p.shootCd <= 0) {
+      shootPlayer();
+    }
+
+    // Tree regrowth
+    for (const t of state.trees) {
+      if (t.wood <= 0) {
+        t.regrow -= dt;
+        if (t.regrow <= 0) t.wood = t.maxWood;
+      }
+    }
+
+    // Structures (towers shoot)
+    for (const s of state.structures) {
+      s.hitFlash = Math.max(0, s.hitFlash - dt * 4);
+      if (s.type === 'archer' || s.type === 'cannon') {
+        s.cd = Math.max(0, s.cd - dt);
+        let target = null;
+        let bestD = s.range;
+        for (const e of state.enemies) {
+          const d = dist(s.x, s.y, e.x, e.y);
+          if (d < bestD) {
+            bestD = d;
+            target = e;
+          }
+        }
+        if (target) {
+          s.angle = Math.atan2(target.y - s.y, target.x - s.x);
+          if (s.cd <= 0) {
+            const isCannon = s.type === 'cannon';
+            const spd = isCannon ? 340 : 490;
+            state.projectiles.push({
+              x: s.x + Math.cos(s.angle) * 16,
+              y: s.y + Math.sin(s.angle) * 16,
+              vx: Math.cos(s.angle) * spd,
+              vy: Math.sin(s.angle) * spd,
+              damage: isCannon ? 48 : 18,
+              r: isCannon ? 7 : 4,
+              life: 1.3,
+              color: isCannon ? '#fb923c' : '#e2e8f0',
+              splash: isCannon ? 68 : 0,
+              fromPlayer: false,
+            });
+            s.cd = s.fireRate;
+            playSound(isCannon ? 'boom' : 'shoot');
+          }
+        }
+      }
+    }
+
+    // Projectiles
+    for (let i = state.projectiles.length - 1; i >= 0; i--) {
+      const pr = state.projectiles[i];
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.life -= dt;
+      if (pr.life <= 0) {
+        state.projectiles.splice(i, 1);
+        continue;
+      }
+
+      let hit = false;
+      for (let j = state.enemies.length - 1; j >= 0; j--) {
+        const e = state.enemies[j];
+        if (dist(pr.x, pr.y, e.x, e.y) < pr.r + e.r) {
+          hit = true;
+          if (pr.splash > 0) {
+            shake = Math.min(10, shake + 4);
+            spawnParticles(pr.x, pr.y, '#fb923c', 14, 140);
+            for (const oe of state.enemies) {
+              if (dist(pr.x, pr.y, oe.x, oe.y) <= pr.splash + oe.r) {
+                oe.hp -= pr.damage;
+                oe.hitFlash = 1;
+              }
+            }
+          } else {
+            e.hp -= pr.damage;
+            e.hitFlash = 1;
+            spawnParticles(pr.x, pr.y, pr.color, 4, 70);
+          }
+          playSound('hit');
+          break;
+        }
+      }
+      if (hit) state.projectiles.splice(i, 1);
+    }
+
+    // Enemies
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const e = state.enemies[i];
+      e.hitFlash = Math.max(0, e.hitFlash - dt * 5);
+      e.atkCd = Math.max(0, e.atkCd - dt);
+
+      if (e.hp <= 0) {
+        state.gold += e.gold;
+        state.wood += e.wood;
+        state.kills++;
+        state.score += e.type === 'brute' ? 35 : 15;
+        spawnParticles(e.x, e.y, e.color, 10, 120);
+        addFloater(e.x, e.y - 10, `+${e.gold}G`, '#fde047');
+        state.enemies.splice(i, 1);
+        continue;
+      }
+
+      // Pick nearest target: beacon, player (if close), or blocking structure
+      let target = b;
+      let targetKind = 'beacon';
+      const dPlayer = dist(e.x, e.y, p.x, p.y);
+      const dBeacon = dist(e.x, e.y, b.x, b.y);
+      if (dPlayer < 130 && dPlayer < dBeacon) {
+        target = p;
+        targetKind = 'player';
+      }
+
+      for (const s of state.structures) {
+        const ds = dist(e.x, e.y, s.x, s.y);
+        if (ds < s.r + e.r + 14) {
+          target = s;
+          targetKind = 'structure';
+          break;
+        }
+      }
+
+      const dTarget = dist(e.x, e.y, target.x, target.y);
+      const attackDist = e.r + target.r + 6;
+      if (dTarget > attackDist) {
+        const ang = Math.atan2(target.y - e.y, target.x - e.x);
+        e.x += Math.cos(ang) * e.speed * dt;
+        e.y += Math.sin(ang) * e.speed * dt;
+      } else if (e.atkCd <= 0) {
+        target.hp -= e.dmg;
+        target.hitFlash = 1;
+        e.atkCd = 0.9;
+        shake = Math.min(8, shake + (targetKind === 'player' ? 4 : 2));
+        spawnParticles(target.x, target.y, '#ef4444', 5, 80);
+        if (targetKind === 'structure' && target.hp <= 0) {
+          state.structures = state.structures.filter((s) => s !== target);
+        }
+      }
+    }
+
+    // Water ripples ambient
+    if (Math.random() < dt * 2.5) {
+      const a = Math.random() * Math.PI * 2;
+      const r = SAND_RADIUS + 40 + Math.random() * 240;
+      state.ripples.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, r: 8, maxR: 38, life: 1 });
+    }
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      const rp = state.ripples[i];
+      rp.life -= dt * 0.45;
+      rp.r += dt * 22;
+      if (rp.life <= 0) state.ripples.splice(i, 1);
+    }
+
+    // Particles & floaters
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.93;
+      pt.vy *= 0.93;
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+
+    for (let i = state.floaters.length - 1; i >= 0; i--) {
+      const fl = state.floaters[i];
+      fl.y -= dt * 36;
+      fl.life -= dt;
+      if (fl.life <= 0) state.floaters.splice(i, 1);
+    }
+
+    // Check game over
+    if (b.hp <= 0) {
+      b.hp = 0;
+      syncHud();
+      triggerGameOver('The beacon fire was extinguished.');
+      return;
+    }
+    if (p.hp <= 0) {
+      p.hp = 0;
+      syncHud();
+      triggerGameOver('You were overrun by the raiders.');
+      return;
+    }
+
+    syncHud();
+  }
+
+  // ---------- Draw ----------
+  function draw() {
+    ctx.save();
+    // Ocean background
+    const oceanGrad = ctx.createRadialGradient(width / 2, height / 2, 120, width / 2, height / 2, Math.max(width, height) * 0.72);
+    oceanGrad.addColorStop(0, '#0ea5e9');
+    oceanGrad.addColorStop(0.55, '#0284c7');
+    oceanGrad.addColorStop(1, '#073b5c');
+    ctx.fillStyle = oceanGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    const sx = (Math.random() - 0.5) * shake;
+    const sy = (Math.random() - 0.5) * shake;
+    ctx.translate(width / 2 + sx, height / 2 + sy);
+
+    const s = state;
+    if (s) {
+      // Water ripples
+      for (const rp of s.ripples) {
+        ctx.strokeStyle = `rgba(255,255,255,${rp.life * 0.28})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Shallow foam ring
+    const foamPulse = Math.sin(time * 2.2) * 8;
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+    ctx.beginPath();
+    ctx.arc(0, 0, SAND_RADIUS + 20 + foamPulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sand beach
+    ctx.fillStyle = '#eab308';
+    ctx.beginPath();
+    ctx.arc(0, 0, SAND_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(0, 0, SAND_RADIUS - 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Grass island
+    const grassGrad = ctx.createRadialGradient(0, 0, 30, 0, 0, ISLAND_RADIUS);
+    grassGrad.addColorStop(0, '#4ade80');
+    grassGrad.addColorStop(1, '#16a34a');
+    ctx.fillStyle = grassGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, ISLAND_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!s) {
+      ctx.restore();
+      return;
+    }
+
+    // Rocks
+    for (const rk of s.rocks) {
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.arc(rk.x, rk.y, rk.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(rk.x - rk.r * 0.25, rk.y - rk.r * 0.25, rk.r * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Central Beacon Campfire
+    const b = s.beacon;
+    const fireGlow = 56 + Math.sin(time * 9) * 8;
+    const glowGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, fireGlow);
+    glowGrad.addColorStop(0, 'rgba(254, 240, 138, 0.7)');
+    glowGrad.addColorStop(0.5, 'rgba(249, 115, 22, 0.28)');
+    glowGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, fireGlow, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stone ring
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.arc(0, 0, b.r + 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = b.hitFlash > 0 ? '#ffffff' : '#78350f';
+    ctx.beginPath();
+    ctx.arc(0, 0, b.r - 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Flame
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.arc(Math.sin(time * 12) * 2, Math.cos(time * 10) * 2, 14 + Math.sin(time * 14) * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(0, 0, 8 + Math.sin(time * 18) * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Structures
+    for (const st of s.structures) {
+      ctx.save();
+      ctx.translate(st.x, st.y);
+      if (st.type === 'wall') {
+        ctx.fillStyle = st.hitFlash > 0 ? '#ffffff' : '#78350f';
+        ctx.fillRect(-16, -16, 32, 32);
+        ctx.strokeStyle = '#a16207';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-16, -16, 32, 32);
+      } else if (st.type === 'archer') {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(0, 0, st.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.rotate(st.angle);
+        ctx.fillStyle = st.hitFlash > 0 ? '#ffffff' : '#38bdf8';
+        ctx.fillRect(0, -4, 20, 8);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(0, 0, 8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (st.type === 'cannon') {
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(0, 0, st.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.rotate(st.angle);
+        ctx.fillStyle = st.hitFlash > 0 ? '#ffffff' : '#f97316';
+        ctx.fillRect(0, -6, 22, 12);
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      if (st.hp < st.maxHp) {
+        const bw = 28;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(st.x - bw / 2, st.y - st.r - 10, bw, 4);
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(st.x - bw / 2, st.y - st.r - 10, bw * (st.hp / st.maxHp), 4);
+      }
+    }
+
+    // Palm Trees
+    for (const t of s.trees) {
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+      if (t.wood > 0) {
+        const sway = Math.sin(time * 1.8 + t.swayOffset) * 2.5;
+        ctx.translate(sway, 0);
+        for (let i = 0; i < 6; i++) {
+          ctx.save();
+          ctx.rotate((i / 6) * Math.PI * 2);
+          ctx.fillStyle = i % 2 === 0 ? '#15803d' : '#22c55e';
+          ctx.beginPath();
+          ctx.ellipse(12, 0, 12, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Placement ghost
+    if (mode === 'playing' && activeTool !== 'shoot' && activeTool !== 'repair') {
+      const dC = Math.hypot(mouse.worldX, mouse.worldY);
+      const valid = dC >= 52 && dC <= ISLAND_RADIUS - 12;
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = valid ? '#4ade80' : '#ef4444';
+      ctx.beginPath();
+      ctx.arc(mouse.worldX, mouse.worldY, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Enemies
+    for (const e of s.enemies) {
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.color;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      if (e.hp < e.maxHp) {
+        const bw = e.r * 2;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillRect(e.x - bw / 2, e.y - e.r - 8, bw, 4);
+        ctx.fillStyle = '#f87171';
+        ctx.fillRect(e.x - bw / 2, e.y - e.r - 8, bw * clamp(e.hp / e.maxHp, 0, 1), 4);
+      }
+    }
+
+    // Player
+    const p = s.player;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    ctx.fillStyle = p.hitFlash > 0 ? '#fecaca' : '#0f172a';
+    ctx.beginPath();
+    ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(0, 0, p.r - 3, 0, Math.PI * 2);
+    ctx.fill();
+    // Bow/weapon indicator
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(10, 0, 10, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.stroke();
+    ctx.restore();
+
+    // Projectiles
+    for (const pr of s.projectiles) {
+      ctx.fillStyle = pr.color;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Particles
+    for (const pt of s.particles) {
+      ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating texts
+    ctx.font = 'bold 13px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    for (const fl of s.floaters) {
+      ctx.globalAlpha = clamp(fl.life / fl.maxLife, 0, 1);
+      ctx.fillStyle = '#000';
+      ctx.fillText(fl.text, fl.x + 1, fl.y + 1);
+      ctx.fillStyle = fl.color;
+      ctx.fillText(fl.text, fl.x, fl.y);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+
+    // Night tint overlay
+    if (s.nightFactor > 0.01) {
+      ctx.fillStyle = `rgba(15, 23, 42, ${s.nightFactor * 0.28})`;
+      ctx.fillRect(0, 0, width, height);
+    }
+  }
+
+  // ---------- Loop ----------
+  function loop(now) {
+    if (!lastFrame) lastFrame = now;
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    time += dt;
+
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
