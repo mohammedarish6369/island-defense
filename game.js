@@ -1439,10 +1439,22 @@
       ctx.restore();
     }
 
-    // Placement ghost with tower range preview
+    // Placement ghost with full structure preview & validity feedback
     if (mode === 'playing' && activeTool !== 'shoot' && activeTool !== 'repair') {
-      const dC = Math.hypot(mouse.worldX, mouse.worldY);
-      const valid = dC >= 52 && dC <= ISLAND_RADIUS - 12;
+      const gx = mouse.worldX;
+      const gy = mouse.worldY;
+      const dC = Math.hypot(gx, gy);
+      let tooClose = false;
+      for (const st of s.structures) {
+        if (dist(gx, gy, st.x, st.y) < 34) {
+          tooClose = true;
+          break;
+        }
+      }
+      const onIsland = dC >= 52 && dC <= ISLAND_RADIUS - 12;
+      const affordable = canAfford(COSTS[activeTool]);
+      const valid = onIsland && !tooClose && affordable;
+
       ctx.save();
       if (activeTool === 'archer' || activeTool === 'cannon') {
         const range = activeTool === 'cannon' ? 265 : 245;
@@ -1451,16 +1463,88 @@
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
-        ctx.arc(mouse.worldX, mouse.worldY, range, 0, Math.PI * 2);
+        ctx.arc(gx, gy, range, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      ctx.globalAlpha = 0.45;
-      ctx.fillStyle = valid ? '#4ade80' : '#ef4444';
+
+      // Draw actual structure silhouette preview
+      ctx.translate(gx, gy);
+      ctx.globalAlpha = 0.65;
+      if (activeTool === 'wall') {
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-16, -16, 32, 32);
+        ctx.strokeStyle = '#a16207';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-16, -16, 32, 32);
+      } else if (activeTool === 'barricade') {
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(-17, -9, 34, 18);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-17, -9, 34, 18);
+        ctx.fillStyle = '#cbd5e1';
+        for (const sx of [-11, 0, 11]) {
+          ctx.beginPath();
+          ctx.moveTo(sx - 4, -9);
+          ctx.lineTo(sx, -18);
+          ctx.lineTo(sx + 4, -9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(sx - 4, 9);
+          ctx.lineTo(sx, 18);
+          ctx.lineTo(sx + 4, 9);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (activeTool === 'archer') {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(0, 0, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(0, -4, 20, 8);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(0, 0, 8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (activeTool === 'cannon') {
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(0, 0, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(0, -6, 22, 12);
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Crisp green/red validity ring
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = valid ? '#4ade80' : '#f87171';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(mouse.worldX, mouse.worldY, 18, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Compact status caption
+      let caption = '';
+      if (!onIsland) caption = 'Place on Island';
+      else if (tooClose) caption = 'Too Close';
+      else if (!affordable) caption = 'Need Resources';
+      if (caption) {
+        ctx.font = 'bold 11px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(caption, 1, -28);
+        ctx.fillStyle = '#fca5a5';
+        ctx.fillText(caption, 0, -29);
+      }
+
       ctx.restore();
     }
 
