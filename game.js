@@ -441,8 +441,12 @@
       waveTimer.textContent = `Enemies: ${state.enemies.length + state.toSpawn}`;
       const wt = Math.max(0, Math.ceil(state.tidalTimer));
       const st = Math.max(0, Math.ceil(state.stormTimer));
-      envTimer.textContent = `🌊 ${wt}s  •  ⚡ ${st}s`;
-      envTimer.style.color = (wt <= 3 || st <= 2) ? '#fca5a5' : '#bae6fd';
+      const mt = Math.max(0, Math.ceil(state.meteorTimer));
+      const showMeteor = state.wave >= 2 || difficulty === 'hard';
+      envTimer.textContent = showMeteor
+        ? `🌊 ${wt}s  •  ⚡ ${st}s  •  🔥 ${mt}s`
+        : `🌊 ${wt}s  •  ⚡ ${st}s`;
+      envTimer.style.color = (wt <= 3 || st <= 2 || (showMeteor && mt <= 3)) ? '#fca5a5' : '#bae6fd';
     }
   }
 
