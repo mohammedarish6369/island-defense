@@ -617,6 +617,9 @@
   // ---------- Input Listeners ----------
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
+      e.preventDefault();
+    }
     keys.add(k);
 
     if (k === 'p' && (mode === 'playing' || mode === 'paused')) {
@@ -660,6 +663,11 @@
 
   window.addEventListener('keyup', (e) => {
     keys.delete(e.key.toLowerCase());
+  });
+
+  window.addEventListener('blur', () => {
+    keys.clear();
+    mouse.down = false;
   });
 
   canvas.addEventListener('mousemove', (e) => {
