@@ -31,6 +31,7 @@
   const muteBtn = document.getElementById('mute-btn');
   const pauseBtn = document.getElementById('pause-btn');
   const startBtn = document.getElementById('start-btn');
+  const hardBtn = document.getElementById('hard-btn');
   const trainBtn = document.getElementById('train-btn');
   const resumeBtn = document.getElementById('resume-btn');
   const restartPauseBtn = document.getElementById('restart-pause-btn');
@@ -167,33 +168,38 @@
 
   function makeInitialState() {
     const isTraining = difficulty === 'training';
+    const isHard = difficulty === 'hard';
+    const treeCount = isHard ? 9 : 16;
+    const rockCount = isHard ? 14 : 12;
     const trees = [];
-    for (let i = 0; i < 16; i++) {
-      const angle = (i / 16) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
-      const dist = 135 + Math.random() * 145;
+    for (let i = 0; i < treeCount; i++) {
+      const angle = (i / treeCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      const dist = isHard ? 185 + Math.random() * 95 : 135 + Math.random() * 145;
       trees.push({
         x: Math.cos(angle) * dist,
         y: Math.sin(angle) * dist,
         r: 18,
-        wood: 15,
-        maxWood: 15,
+        wood: isHard ? 10 : 15,
+        maxWood: isHard ? 10 : 15,
         regrow: 0,
         swayOffset: Math.random() * Math.PI * 2,
       });
     }
 
     const rocks = [];
-    for (let i = 0; i < 12; i++) {
-      const angle = (i / 12) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-      const dist = i < 5 ? ISLAND_RADIUS - 6 + Math.random() * 44 : 110 + Math.random() * 175;
+    for (let i = 0; i < rockCount; i++) {
+      const angle = (i / rockCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const dist = isHard
+        ? (i < 8 ? 140 + Math.random() * 140 : ISLAND_RADIUS - 12 + Math.random() * 32)
+        : (i < 5 ? ISLAND_RADIUS - 6 + Math.random() * 44 : 110 + Math.random() * 175);
       rocks.push({
         x: Math.cos(angle) * dist,
         y: Math.sin(angle) * dist,
-        r: 9 + Math.random() * 10,
+        r: isHard ? 12 + Math.random() * 10 : 9 + Math.random() * 10,
         rot: Math.random() * Math.PI,
-        coastal: i < 5,
-        stone: 12,
-        maxStone: 12,
+        coastal: isHard ? i >= 8 : i < 5,
+        stone: isHard ? 8 : 12,
+        maxStone: isHard ? 8 : 12,
         regrow: 0,
       });
     }
@@ -284,16 +290,16 @@
         maxHp: 200,
         hitFlash: 0,
       },
-      gold: isTraining ? 120 : 40,
-      wood: isTraining ? 80 : 25,
-      stone: isTraining ? 60 : 20,
+      gold: isTraining ? 120 : isHard ? 25 : 40,
+      wood: isTraining ? 80 : isHard ? 15 : 25,
+      stone: isTraining ? 60 : isHard ? 10 : 20,
       score: 0,
       kills: 0,
       level: 1,
       wave: 1,
-      maxWaves: isTraining ? 3 : 5,
+      maxWaves: isTraining ? 3 : isHard ? 6 : 5,
       phase: 'prep', // 'prep' | 'wave'
-      prepTimer: isTraining ? 25 : 8,
+      prepTimer: isTraining ? 25 : isHard ? 6 : 8,
       toSpawn: 0,
       spawnTimer: 0,
       dmgLevel: 1,
@@ -765,7 +771,8 @@
     else if (state.wave >= 2 && roll > 0.5) type = 'skirmisher';
 
     const isTraining = difficulty === 'training';
-    const scale = (1 + (state.wave - 1) * 0.14) * (isTraining ? 0.65 : 1);
+    const isHard = difficulty === 'hard';
+    const scale = (1 + (state.wave - 1) * 0.14) * (isTraining ? 0.65 : isHard ? 1.25 : 1);
     const cfg = {
       raider: { r: 13, hp: 42 * scale, speed: 68, dmg: 12, gold: 8, wood: 4, stone: 3, color: '#ef4444' },
       skirmisher: { r: 10, hp: 26 * scale, speed: 105, dmg: 9, gold: 10, wood: 3, stone: 2, color: '#f97316' },
@@ -907,6 +914,7 @@
   });
 
   startBtn.addEventListener('click', () => startGame('normal'));
+  hardBtn.addEventListener('click', () => startGame('hard'));
   trainBtn.addEventListener('click', () => startGame('training'));
   resumeBtn.addEventListener('click', togglePause);
   pauseBtn.addEventListener('click', togglePause);
@@ -1247,7 +1255,10 @@
       // Tidal Wave surge from ocean edge (scales with wave number)
       state.tidalTimer -= dt;
       if (state.tidalTimer <= 0) {
-        const waveCount = state.wave >= 5 ? 3 : state.wave >= 3 ? 2 : 1;
+        const isHard = difficulty === 'hard';
+        const waveCount = isHard
+          ? (state.wave >= 4 ? 4 : state.wave >= 2 ? 3 : 2)
+          : (state.wave >= 5 ? 3 : state.wave >= 3 ? 2 : 1);
         const baseAng = Math.random() * Math.PI * 2;
         for (let w = 0; w < waveCount; w++) {
           const ang = baseAng + (w / waveCount) * Math.PI * 2;
@@ -1440,12 +1451,19 @@
   // ---------- Draw ----------
   function draw() {
     ctx.save();
-    // Vibrant tropical ocean background
+    // Vibrant tropical ocean background (dramatic sunset/deep reef palette on Hard Island)
     const oceanGrad = ctx.createRadialGradient(width / 2, height / 2, 160, width / 2, height / 2, Math.max(width, height) * 0.78);
-    oceanGrad.addColorStop(0, '#2dd4bf');
-    oceanGrad.addColorStop(0.32, '#06b6d4');
-    oceanGrad.addColorStop(0.62, '#0284c7');
-    oceanGrad.addColorStop(1, '#0c4a6e');
+    if (difficulty === 'hard') {
+      oceanGrad.addColorStop(0, '#38bdf8');
+      oceanGrad.addColorStop(0.32, '#0369a1');
+      oceanGrad.addColorStop(0.65, '#1e3a8a');
+      oceanGrad.addColorStop(1, '#312e81');
+    } else {
+      oceanGrad.addColorStop(0, '#2dd4bf');
+      oceanGrad.addColorStop(0.32, '#06b6d4');
+      oceanGrad.addColorStop(0.62, '#0284c7');
+      oceanGrad.addColorStop(1, '#0c4a6e');
+    }
     ctx.fillStyle = oceanGrad;
     ctx.fillRect(0, 0, width, height);
 
