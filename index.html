@@ -121,19 +121,36 @@
         <div class="badge">2D SURVIVAL DEFENSE</div>
         <h1>ISLAND DEFENSE</h1>
         <p class="subtitle">
-          Protect the central beacon fire from waves of ocean raiders. Gather wood, build towers, and survive as long as you can!
+          Protect the central beacon fire from waves of raiders, tidal surges, lightning storms, and meteors. Gather resources, build defenses, and survive!
         </p>
-        <div class="controls-grid">
-          <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</div>
-          <div><kbd>Mouse</kbd> Aim &amp; Shoot</div>
-          <div><kbd>Space</kbd> Dash</div>
-          <div><kbd>1</kbd>–<kbd>4</kbd> Build &amp; Repair</div>
-          <div><kbd>E</kbd> Chop Palm Trees</div>
-          <div><kbd>U</kbd> / <kbd>I</kbd> Upgrade Weapon</div>
+
+        <div id="menu-main">
+          <button id="start-btn" class="primary-btn">PLAY</button>
+          <button id="open-levels-btn" class="secondary-btn">LEVEL SELECT</button>
+          <button id="open-instructions-btn" class="secondary-btn">INSTRUCTIONS</button>
         </div>
-        <button id="start-btn" class="primary-btn">PLAY</button>
-        <button id="hard-btn" class="secondary-btn">HARD ISLAND (MULTI-DIRECTION)</button>
-        <button id="train-btn" class="secondary-btn">TRAINING MODE (EASY)</button>
+
+        <div id="menu-levels" class="hidden">
+          <button id="level-train-btn" class="secondary-btn">TRAINING MODE (EASY) — 3 Waves</button>
+          <button id="level-normal-btn" class="primary-btn" style="margin-top: 10px;">CLASSIC ISLAND (NORMAL) — 5 Waves</button>
+          <button id="level-hard-btn" class="secondary-btn">HARD ISLAND (MULTI-DIR) — 6 Waves</button>
+          <button id="levels-back-btn" class="secondary-btn">BACK</button>
+        </div>
+
+        <div id="menu-instructions" class="hidden">
+          <div class="controls-grid">
+            <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</div>
+            <div><kbd>Mouse</kbd> Aim &amp; Shoot</div>
+            <div><kbd>Space</kbd> Dash</div>
+            <div><kbd>E</kbd> Gather Wood &amp; Stone</div>
+            <div><kbd>1</kbd>–<kbd>5</kbd> Build &amp; Heal Fire</div>
+            <div><kbd>F</kbd> Upgrade Structure</div>
+            <div><kbd>Right-Click</kbd> Salvage (50%)</div>
+            <div><kbd>T</kbd> Test Wave • <kbd>P</kbd> Pause</div>
+          </div>
+          <button id="instructions-back-btn" class="secondary-btn">BACK</button>
+        </div>
+
         <div class="highscore-line">Best Score: <span id="best-score-title">0</span></div>
       </div>
     </div>

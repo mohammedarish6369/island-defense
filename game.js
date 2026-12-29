@@ -32,8 +32,16 @@
   const muteBtn = document.getElementById('mute-btn');
   const pauseBtn = document.getElementById('pause-btn');
   const startBtn = document.getElementById('start-btn');
-  const hardBtn = document.getElementById('hard-btn');
-  const trainBtn = document.getElementById('train-btn');
+  const menuMain = document.getElementById('menu-main');
+  const menuLevels = document.getElementById('menu-levels');
+  const menuInstructions = document.getElementById('menu-instructions');
+  const openLevelsBtn = document.getElementById('open-levels-btn');
+  const openInstructionsBtn = document.getElementById('open-instructions-btn');
+  const levelsBackBtn = document.getElementById('levels-back-btn');
+  const instructionsBackBtn = document.getElementById('instructions-back-btn');
+  const levelTrainBtn = document.getElementById('level-train-btn');
+  const levelNormalBtn = document.getElementById('level-normal-btn');
+  const levelHardBtn = document.getElementById('level-hard-btn');
   const resumeBtn = document.getElementById('resume-btn');
   const restartPauseBtn = document.getElementById('restart-pause-btn');
   const restartBtn = document.getElementById('restart-btn');
@@ -948,8 +956,25 @@
   });
 
   startBtn.addEventListener('click', () => startGame('normal'));
-  hardBtn.addEventListener('click', () => startGame('hard'));
-  trainBtn.addEventListener('click', () => startGame('training'));
+  openLevelsBtn.addEventListener('click', () => {
+    menuMain.classList.add('hidden');
+    menuLevels.classList.remove('hidden');
+  });
+  openInstructionsBtn.addEventListener('click', () => {
+    menuMain.classList.add('hidden');
+    menuInstructions.classList.remove('hidden');
+  });
+  levelsBackBtn.addEventListener('click', () => {
+    menuLevels.classList.add('hidden');
+    menuMain.classList.remove('hidden');
+  });
+  instructionsBackBtn.addEventListener('click', () => {
+    menuInstructions.classList.add('hidden');
+    menuMain.classList.remove('hidden');
+  });
+  levelTrainBtn.addEventListener('click', () => startGame('training'));
+  levelNormalBtn.addEventListener('click', () => startGame('normal'));
+  levelHardBtn.addEventListener('click', () => startGame('hard'));
   resumeBtn.addEventListener('click', togglePause);
   pauseBtn.addEventListener('click', togglePause);
   restartPauseBtn.addEventListener('click', () => startGame(difficulty));
