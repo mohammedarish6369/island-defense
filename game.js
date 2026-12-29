@@ -19,6 +19,7 @@
   const phaseLabel = document.getElementById('phase-label');
   const waveText = document.getElementById('wave-text');
   const waveTimer = document.getElementById('wave-timer');
+  const envTimer = document.getElementById('env-timer');
   const goldText = document.getElementById('gold-text');
   const woodText = document.getElementById('wood-text');
   const stoneText = document.getElementById('stone-text');
@@ -429,11 +430,17 @@
     if (state.phase === 'prep') {
       phaseLabel.textContent = 'DAY';
       phaseLabel.classList.remove('night');
-      waveTimer.textContent = `Prep: ${Math.ceil(state.prepTimer)}s`;
+      waveTimer.textContent = `Prepare Defenses: ${Math.ceil(state.prepTimer)}s`;
+      envTimer.textContent = `Next Attack in ${Math.ceil(state.prepTimer)}s`;
+      envTimer.style.color = state.prepTimer <= 3 ? '#fca5a5' : '#fde68a';
     } else {
       phaseLabel.textContent = 'NIGHT';
       phaseLabel.classList.add('night');
       waveTimer.textContent = `Enemies: ${state.enemies.length + state.toSpawn}`;
+      const wt = Math.max(0, Math.ceil(state.tidalTimer));
+      const st = Math.max(0, Math.ceil(state.stormTimer));
+      envTimer.textContent = `🌊 ${wt}s  •  ⚡ ${st}s`;
+      envTimer.style.color = (wt <= 3 || st <= 2) ? '#fca5a5' : '#bae6fd';
     }
   }
 
