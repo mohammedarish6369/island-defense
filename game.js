@@ -26,6 +26,7 @@
   const upgSpdCostEl = document.getElementById('upg-spd-cost');
   const bestScoreTitle = document.getElementById('best-score-title');
 
+  const testAttackBtn = document.getElementById('test-attack-btn');
   const muteBtn = document.getElementById('mute-btn');
   const pauseBtn = document.getElementById('pause-btn');
   const startBtn = document.getElementById('start-btn');
@@ -695,6 +696,7 @@
     else if (k === 'u') upgradeDamage();
     else if (k === 'i') upgradeSpeed();
     else if (k === 'e') chopNearbyTree();
+    else if (k === 't') triggerTestAttack();
     else if (k === ' ' || k === 'shift') {
       const p = state.player;
       if (p.dashCd <= 0) {
@@ -794,6 +796,35 @@
   restartBtn.addEventListener('click', () => startGame(difficulty));
   upgDmgBtn.addEventListener('click', upgradeDamage);
   upgSpdBtn.addEventListener('click', upgradeSpeed);
+  function triggerTestAttack() {
+    if (mode !== 'playing' || !state) return;
+    ensureAudio();
+    const ang = Math.random() * Math.PI * 2;
+    state.tidalWaves.push({
+      angle: ang,
+      dist: SAND_RADIUS + 80,
+      width: 95,
+      speed: 125,
+      power: 0.75,
+      hitBeacon: false,
+      hitPlayer: false,
+      hitStructs: new Set(),
+    });
+    const sa = ang + (Math.random() - 0.5) * 0.6;
+    const sr = 120 + Math.random() * 110;
+    state.lightningStrikes.push({
+      x: Math.cos(sa) * sr,
+      y: Math.sin(sa) * sr,
+      r: 40,
+      timer: 1.4,
+      struck: false,
+      flashLife: 0.28,
+    });
+    playSound('wave');
+    addFloater(0, -52, 'Test Attack Incoming!', '#38bdf8');
+  }
+
+  testAttackBtn.addEventListener('click', triggerTestAttack);
   muteBtn.addEventListener('click', () => {
     muted = !muted;
     muteBtn.textContent = muted ? '🔇' : '🔊';
