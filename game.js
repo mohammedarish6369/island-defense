@@ -258,6 +258,21 @@
       });
     }
 
+    // Shifting defensive bastion platforms
+    const platforms = [];
+    for (let i = 0; i < 3; i++) {
+      const baseAngle = (i / 3) * Math.PI * 2;
+      platforms.push({
+        baseAngle,
+        orbitRadius: 215,
+        angle: baseAngle,
+        x: Math.cos(baseAngle) * 215,
+        y: Math.sin(baseAngle) * 215,
+        r: 34,
+        speed: (i % 2 === 0 ? 1 : -1) * 0.16,
+      });
+    }
+
     return {
       player: {
         x: 0,
@@ -311,6 +326,7 @@
       structures: [],
       trees,
       rocks,
+      platforms,
       flowers,
       shells,
       sparkles,
@@ -629,35 +645,44 @@
     }
 
     spend(cost);
+    let attachedPlatform = null;
+    for (const pl of state.platforms) {
+      if (dist(wx, wy, pl.x, pl.y) <= pl.r + 8) {
+        attachedPlatform = pl;
+        break;
+      }
+    }
+    const baseProps = {
+      level: 1,
+      x: wx,
+      y: wy,
+      hitFlash: 0,
+      platform: attachedPlatform,
+      offsetX: attachedPlatform ? wx - attachedPlatform.x : 0,
+      offsetY: attachedPlatform ? wy - attachedPlatform.y : 0,
+    };
+
     if (activeTool === 'wall') {
       state.structures.push({
+        ...baseProps,
         type: 'wall',
-        level: 1,
-        x: wx,
-        y: wy,
         r: 18,
         hp: 160,
         maxHp: 160,
-        hitFlash: 0,
       });
     } else if (activeTool === 'barricade') {
       state.structures.push({
+        ...baseProps,
         type: 'barricade',
-        level: 1,
-        x: wx,
-        y: wy,
         r: 19,
         hp: 210,
         maxHp: 210,
         thorns: 14,
-        hitFlash: 0,
       });
     } else if (activeTool === 'archer') {
       state.structures.push({
+        ...baseProps,
         type: 'archer',
-        level: 1,
-        x: wx,
-        y: wy,
         r: 17,
         hp: 110,
         maxHp: 110,
@@ -665,14 +690,11 @@
         cd: 0,
         fireRate: 0.65,
         angle: 0,
-        hitFlash: 0,
       });
     } else if (activeTool === 'cannon') {
       state.structures.push({
+        ...baseProps,
         type: 'cannon',
-        level: 1,
-        x: wx,
-        y: wy,
         r: 19,
         hp: 140,
         maxHp: 140,
@@ -680,7 +702,6 @@
         cd: 0,
         fireRate: 1.55,
         angle: 0,
-        hitFlash: 0,
       });
     }
     playSound('build');
@@ -1092,6 +1113,19 @@
       if (rk.stone <= 0) {
         rk.regrow -= dt;
         if (rk.regrow <= 0) rk.stone = rk.maxStone;
+      }
+    }
+
+    // Shift floating defensive bastion platforms & carry attached structures
+    for (const pl of state.platforms) {
+      pl.angle += pl.speed * dt;
+      pl.x = Math.cos(pl.angle) * pl.orbitRadius;
+      pl.y = Math.sin(pl.angle) * pl.orbitRadius;
+    }
+    for (const st of state.structures) {
+      if (st.platform) {
+        st.x = st.platform.x + st.offsetX;
+        st.y = st.platform.y + st.offsetY;
       }
     }
 
@@ -1705,6 +1739,32 @@
     ctx.beginPath();
     ctx.arc(0, 0, 8 + Math.sin(time * 18) * 1.5, 0, Math.PI * 2);
     ctx.fill();
+
+    // Shifting defensive bastion platforms
+    for (const pl of s.platforms) {
+      ctx.save();
+      ctx.translate(pl.x, pl.y);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+      ctx.beginPath();
+      ctx.arc(3, 5, pl.r + 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.arc(0, 0, pl.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath();
+      ctx.arc(0, 0, pl.r - 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, pl.r - 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
 
     // Structures
     for (const st of s.structures) {
