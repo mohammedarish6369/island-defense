@@ -9,6 +9,7 @@
   const hudBottom = document.getElementById('hud-bottom');
   const titleScreen = document.getElementById('title-screen');
   const pauseScreen = document.getElementById('pause-screen');
+  const victoryScreen = document.getElementById('victory-screen');
   const gameoverScreen = document.getElementById('gameover-screen');
 
   const hpBar = document.getElementById('hp-bar');
@@ -37,6 +38,14 @@
   const upgDmgBtn = document.getElementById('upg-dmg-btn');
   const upgSpdBtn = document.getElementById('upg-spd-btn');
   const buildBtns = Array.from(document.querySelectorAll('.build-btn[data-tool]'));
+
+  const nextLevelBtn = document.getElementById('next-level-btn');
+  const vicRestartBtn = document.getElementById('vic-restart-btn');
+  const vicLevel = document.getElementById('vic-level');
+  const vicKills = document.getElementById('vic-kills');
+  const vicScore = document.getElementById('vic-score');
+  const vicBest = document.getElementById('vic-best');
+  const victorySubtitle = document.getElementById('victory-subtitle');
 
   const finalWave = document.getElementById('final-wave');
   const finalKills = document.getElementById('final-kills');
@@ -280,7 +289,9 @@
       stone: isTraining ? 60 : 20,
       score: 0,
       kills: 0,
+      level: 1,
       wave: 1,
+      maxWaves: isTraining ? 3 : 5,
       phase: 'prep', // 'prep' | 'wave'
       prepTimer: isTraining ? 25 : 8,
       toSpawn: 0,
@@ -389,7 +400,7 @@
     woodText.textContent = state.wood;
     stoneText.textContent = state.stone;
     scoreText.textContent = state.score;
-    waveText.textContent = `WAVE ${state.wave}`;
+    waveText.textContent = `LVL ${state.level} • WAVE ${state.wave}/${state.maxWaves}`;
     upgDmgCostEl.textContent = `${state.dmgCost}G`;
     upgSpdCostEl.textContent = `${state.spdCost}G`;
 
@@ -413,6 +424,7 @@
     setTool('shoot');
     titleScreen.classList.add('hidden');
     pauseScreen.classList.add('hidden');
+    victoryScreen.classList.add('hidden');
     gameoverScreen.classList.add('hidden');
     hudTop.classList.remove('hidden');
     hudBottom.classList.remove('hidden');
@@ -431,6 +443,55 @@
       pauseScreen.classList.add('hidden');
       lastFrame = performance.now();
     }
+  }
+
+  function triggerVictory() {
+    mode = 'victory';
+    playSound('build');
+    if (state.score > bestScore) {
+      bestScore = state.score;
+      localStorage.setItem(STORAGE_KEY, String(bestScore));
+      bestScoreTitle.textContent = String(bestScore);
+    }
+    victorySubtitle.textContent = `You survived all ${state.maxWaves} attack waves on Level ${state.level}!`;
+    vicLevel.textContent = String(state.level);
+    vicKills.textContent = String(state.kills);
+    vicScore.textContent = String(state.score);
+    vicBest.textContent = String(bestScore);
+    victoryScreen.classList.remove('hidden');
+  }
+
+  function startNextLevel() {
+    ensureAudio();
+    const nextLvl = state.level + 1;
+    const carryScore = state.score;
+    const carryKills = state.kills;
+    const carryDmg = state.player.damage;
+    const carryRate = state.player.fireRate;
+    const carryDmgLvl = state.dmgLevel;
+    const carrySpdLvl = state.spdLevel;
+    const carryDmgCost = state.dmgCost;
+    const carrySpdCost = state.spdCost;
+
+    state = makeInitialState();
+    state.level = nextLvl;
+    state.maxWaves = (difficulty === 'training' ? 3 : 5) + (nextLvl - 1);
+    state.score = carryScore;
+    state.kills = carryKills;
+    state.player.damage = carryDmg;
+    state.player.fireRate = carryRate;
+    state.dmgLevel = carryDmgLvl;
+    state.spdLevel = carrySpdLvl;
+    state.dmgCost = carryDmgCost;
+    state.spdCost = carrySpdCost;
+    state.gold += 30 * nextLvl;
+    state.wood += 20 * nextLvl;
+    state.stone += 15 * nextLvl;
+
+    mode = 'playing';
+    victoryScreen.classList.add('hidden');
+    addFloater(0, -56, `LEVEL ${nextLvl} START!`, '#fde047');
+    syncHud();
   }
 
   function triggerGameOver(reason) {
@@ -850,6 +911,8 @@
   resumeBtn.addEventListener('click', togglePause);
   pauseBtn.addEventListener('click', togglePause);
   restartPauseBtn.addEventListener('click', () => startGame(difficulty));
+  nextLevelBtn.addEventListener('click', startNextLevel);
+  vicRestartBtn.addEventListener('click', () => startGame(difficulty));
   restartBtn.addEventListener('click', () => startGame(difficulty));
   upgDmgBtn.addEventListener('click', upgradeDamage);
   upgSpdBtn.addEventListener('click', upgradeSpeed);
@@ -926,6 +989,11 @@
         state.wood += bonusWood;
         state.stone += bonusStone;
         state.score += state.wave * 50;
+        if (state.wave >= state.maxWaves) {
+          syncHud();
+          triggerVictory();
+          return;
+        }
         addFloater(0, -52, `Wave Clear! +${bonusGold}C +${bonusWood}W +${bonusStone}S`, '#4ade80');
         state.wave++;
         state.phase = 'prep';

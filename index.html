@@ -28,7 +28,7 @@
       <div class="hud-group center-pill">
         <div class="wave-badge">
           <span id="phase-label">DAY</span>
-          <strong id="wave-text">WAVE 1</strong>
+          <strong id="wave-text">LVL 1 • WAVE 1/5</strong>
         </div>
         <div id="wave-timer" class="timer-text">Prep: 10s</div>
       </div>
@@ -142,6 +142,23 @@
         <h2>PAUSED</h2>
         <button id="resume-btn" class="primary-btn">RESUME</button>
         <button id="restart-pause-btn" class="secondary-btn">RESTART</button>
+      </div>
+    </div>
+
+    <!-- Victory Screen -->
+    <div id="victory-screen" class="overlay hidden">
+      <div class="card small">
+        <div class="badge">ISLAND SAVED</div>
+        <h2>VICTORY!</h2>
+        <p id="victory-subtitle" class="subtitle">You survived all attack waves!</p>
+        <div class="stats-summary">
+          <div><span>Level Cleared</span><strong id="vic-level">1</strong></div>
+          <div><span>Enemies Defeated</span><strong id="vic-kills">0</strong></div>
+          <div><span>Final Score</span><strong id="vic-score">0</strong></div>
+          <div><span>Best Score</span><strong id="vic-best">0</strong></div>
+        </div>
+        <button id="next-level-btn" class="primary-btn">NEXT LEVEL</button>
+        <button id="vic-restart-btn" class="secondary-btn">PLAY AGAIN</button>
       </div>
     </div>
 
