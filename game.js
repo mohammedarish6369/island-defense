@@ -337,8 +337,10 @@
       ripples: [],
       lightningStrikes: [],
       tidalWaves: [],
+      meteors: [],
       stormTimer: isTraining ? 12 : 6,
       tidalTimer: isTraining ? 18 : 10,
+      meteorTimer: isTraining ? 22 : isHard ? 9 : 14,
       nightFactor: 0,
     };
   }
@@ -1336,6 +1338,25 @@
         }
         state.stormTimer = Math.max(2.6, 6.5 - state.wave * 0.45);
       }
+
+      // Falling Fire Meteor hazard (Wave 2+ or Hard Island)
+      if (state.wave >= 2 || difficulty === 'hard') {
+        state.meteorTimer -= dt;
+        if (state.meteorTimer <= 0) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 80 + Math.random() * (ISLAND_RADIUS - 115);
+          state.meteors.push({
+            x: Math.cos(a) * r,
+            y: Math.sin(a) * r,
+            r: 52,
+            timer: 1.85,
+            impacted: false,
+            flashLife: 0.4,
+          });
+          state.meteorTimer = Math.max(6, 13 - state.wave * 0.7);
+          addFloater(Math.cos(a) * r, Math.sin(a) * r - 20, 'METEOR!', '#fb923c');
+        }
+      }
     }
 
     // Update Tidal Waves
@@ -1438,6 +1459,52 @@
       } else {
         ls.flashLife -= dt;
         if (ls.flashLife <= 0) state.lightningStrikes.splice(i, 1);
+      }
+    }
+
+    // Update Falling Fire Meteors
+    for (let i = state.meteors.length - 1; i >= 0; i--) {
+      const m = state.meteors[i];
+      if (!m.impacted) {
+        m.timer -= dt;
+        if (m.timer <= 0) {
+          m.impacted = true;
+          shake = Math.min(14, shake + 9);
+          playSound('boom');
+          spawnParticles(m.x, m.y, '#fb923c', 22, 185);
+          spawnParticles(m.x, m.y, '#fef08a', 12, 130);
+
+          let shielded = false;
+          for (let j = state.structures.length - 1; j >= 0; j--) {
+            const st = state.structures[j];
+            if (dist(m.x, m.y, st.x, st.y) < m.r + st.r) {
+              shielded = true;
+              const sDmg = st.type === 'wall' ? 22 : st.type === 'barricade' ? 24 : 30;
+              st.hp -= sDmg;
+              st.hitFlash = 1;
+              if (st.hp <= 0) state.structures.splice(j, 1);
+            }
+          }
+          if (dist(m.x, m.y, p.x, p.y) < m.r + p.r) {
+            const dmg = shielded ? 12 : 24;
+            p.hp -= dmg;
+            p.hitFlash = 1;
+            addFloater(p.x, p.y - 24, shielded ? `-${dmg} (Shielded)` : `-${dmg} Meteor!`, '#fb923c');
+          }
+          if (dist(m.x, m.y, b.x, b.y) < m.r + b.r) {
+            b.hp -= shielded ? 14 : 28;
+            b.hitFlash = 1;
+          }
+          for (const e of state.enemies) {
+            if (dist(m.x, m.y, e.x, e.y) < m.r + e.r) {
+              e.hp -= 55;
+              e.hitFlash = 1;
+            }
+          }
+        }
+      } else {
+        m.flashLife -= dt;
+        if (m.flashLife <= 0) state.meteors.splice(i, 1);
       }
     }
 
@@ -2230,6 +2297,40 @@
         ctx.lineTo(ls.x - 8, ls.y - 90);
         ctx.lineTo(ls.x, ls.y);
         ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Environmental Attacks: Falling Fire Meteors
+    for (const m of s.meteors) {
+      ctx.save();
+      if (!m.impacted) {
+        const progress = 1 - m.timer / 1.85;
+        ctx.strokeStyle = `rgba(251, 146, 60, ${0.4 + progress * 0.55})`;
+        ctx.fillStyle = `rgba(239, 68, 68, ${0.08 + progress * 0.2})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Falling glowing fireball
+        const fx = m.x - (1 - progress) * 140;
+        const fy = m.y - (1 - progress) * 260;
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.arc(fx, fy, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(fx, fy, 6, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const alpha = clamp(m.flashLife / 0.4, 0, 1);
+        ctx.fillStyle = `rgba(251, 146, 60, ${alpha * 0.5})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r * 1.15, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
