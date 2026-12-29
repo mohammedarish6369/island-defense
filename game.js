@@ -297,6 +297,10 @@
       particles: [],
       floaters: [],
       ripples: [],
+      lightningStrikes: [],
+      tidalWaves: [],
+      stormTimer: 6,
+      tidalTimer: 10,
       nightFactor: 0,
     };
   }
@@ -1061,6 +1065,139 @@
       if (c.x > 850) c.x = -850;
     }
 
+    // Environmental attacks during night waves (Tidal Waves & Storm Lightning)
+    if (state.phase === 'wave') {
+      // Tidal Wave surge from ocean edge
+      state.tidalTimer -= dt;
+      if (state.tidalTimer <= 0) {
+        const ang = Math.random() * Math.PI * 2;
+        state.tidalWaves.push({
+          angle: ang,
+          dist: SAND_RADIUS + 110,
+          width: 110,
+          speed: 140,
+          power: 1, // reduced when hitting walls/barricades
+          hitBeacon: false,
+          hitPlayer: false,
+          hitStructs: new Set(),
+        });
+        state.tidalTimer = Math.max(8, 15 - state.wave * 0.7);
+        addFloater(Math.cos(ang) * (ISLAND_RADIUS - 30), Math.sin(ang) * (ISLAND_RADIUS - 30), 'TIDAL WAVE!', '#38bdf8');
+      }
+
+      // Storm Lightning telegraph & strike
+      state.stormTimer -= dt;
+      if (state.stormTimer <= 0) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 70 + Math.random() * (ISLAND_RADIUS - 100);
+        state.lightningStrikes.push({
+          x: Math.cos(a) * r,
+          y: Math.sin(a) * r,
+          r: 44,
+          timer: 1.35,
+          struck: false,
+          flashLife: 0.28,
+        });
+        state.stormTimer = Math.max(3.2, 6.5 - state.wave * 0.35);
+      }
+    }
+
+    // Update Tidal Waves
+    for (let i = state.tidalWaves.length - 1; i >= 0; i--) {
+      const tw = state.tidalWaves[i];
+      tw.dist -= tw.speed * dt;
+      const wx = Math.cos(tw.angle) * tw.dist;
+      const wy = Math.sin(tw.angle) * tw.dist;
+
+      if (Math.random() < 0.7) {
+        spawnParticles(wx + (Math.random() - 0.5) * 40, wy + (Math.random() - 0.5) * 40, '#e0f2fe', 1, 55);
+      }
+
+      // Walls & barricades absorb wave power
+      for (const st of state.structures) {
+        if (tw.hitStructs.has(st)) continue;
+        if (dist(wx, wy, st.x, st.y) < st.r + 36) {
+          tw.hitStructs.add(st);
+          const dmg = (st.type === 'wall' || st.type === 'barricade') ? 16 * tw.power : 22 * tw.power;
+          st.hp -= dmg;
+          st.hitFlash = 1;
+          if (st.type === 'wall' || st.type === 'barricade') {
+            tw.power *= 0.45;
+            spawnParticles(st.x, st.y, '#bae6fd', 8, 100);
+          }
+          if (st.hp <= 0) {
+            state.structures = state.structures.filter((x) => x !== st);
+          }
+        }
+      }
+
+      // Damage unprotected player
+      if (!tw.hitPlayer && tw.power > 0.2 && dist(wx, wy, p.x, p.y) < p.r + 38) {
+        tw.hitPlayer = true;
+        const dmg = Math.round(14 * tw.power);
+        p.hp -= dmg;
+        p.hitFlash = 1;
+        shake = Math.min(9, shake + 4);
+        addFloater(p.x, p.y - 22, `-${dmg} Wave`, '#38bdf8');
+      }
+
+      // Damage unprotected beacon
+      if (!tw.hitBeacon && tw.power > 0.2 && tw.dist <= b.r + 24) {
+        tw.hitBeacon = true;
+        const dmg = Math.round(18 * tw.power);
+        b.hp -= dmg;
+        b.hitFlash = 1;
+        shake = Math.min(10, shake + 5);
+        addFloater(0, -34, `-${dmg} Splash!`, '#38bdf8');
+      }
+
+      if (tw.dist < -60 || tw.power < 0.12) {
+        state.tidalWaves.splice(i, 1);
+      }
+    }
+
+    // Update Storm Lightning Strikes
+    for (let i = state.lightningStrikes.length - 1; i >= 0; i--) {
+      const ls = state.lightningStrikes[i];
+      if (!ls.struck) {
+        ls.timer -= dt;
+        if (ls.timer <= 0) {
+          ls.struck = true;
+          shake = Math.min(12, shake + 7);
+          playSound('boom');
+          spawnParticles(ls.x, ls.y, '#fef08a', 16, 170);
+          spawnParticles(ls.x, ls.y, '#93c5fd', 10, 120);
+
+          if (dist(ls.x, ls.y, p.x, p.y) < ls.r + p.r) {
+            p.hp -= 18;
+            p.hitFlash = 1;
+            addFloater(p.x, p.y - 24, '-18 Storm!', '#fef08a');
+          }
+          if (dist(ls.x, ls.y, b.x, b.y) < ls.r + b.r) {
+            b.hp -= 22;
+            b.hitFlash = 1;
+          }
+          for (let j = state.structures.length - 1; j >= 0; j--) {
+            const st = state.structures[j];
+            if (dist(ls.x, ls.y, st.x, st.y) < ls.r + st.r) {
+              st.hp -= 26;
+              st.hitFlash = 1;
+              if (st.hp <= 0) state.structures.splice(j, 1);
+            }
+          }
+          for (const e of state.enemies) {
+            if (dist(ls.x, ls.y, e.x, e.y) < ls.r + e.r) {
+              e.hp -= 35;
+              e.hitFlash = 1;
+            }
+          }
+        }
+      } else {
+        ls.flashLife -= dt;
+        if (ls.flashLife <= 0) state.lightningStrikes.splice(i, 1);
+      }
+    }
+
     // Water ripples ambient
     if (Math.random() < dt * 2.5) {
       const a = Math.random() * Math.PI * 2;
@@ -1751,6 +1888,68 @@
       ctx.fillText(fl.text, fl.x, fl.y);
     }
     ctx.globalAlpha = 1;
+
+    // Environmental Attacks: Tidal Waves
+    for (const tw of s.tidalWaves) {
+      ctx.save();
+      ctx.rotate(tw.angle);
+      ctx.translate(tw.dist, 0);
+      ctx.globalAlpha = clamp(tw.power, 0.25, 0.9);
+      const wg = ctx.createLinearGradient(-22, 0, 26, 0);
+      wg.addColorStop(0, 'rgba(240, 249, 255, 0.92)');
+      wg.addColorStop(0.35, 'rgba(56, 189, 248, 0.78)');
+      wg.addColorStop(1, 'rgba(2, 132, 199, 0)');
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 26, tw.width * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // White foam crest
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(-8, 0, tw.width * 0.48, -0.5, 0.5);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Environmental Attacks: Storm Lightning Telegraph & Bolts
+    for (const ls of s.lightningStrikes) {
+      ctx.save();
+      if (!ls.struck) {
+        const progress = 1 - ls.timer / 1.35;
+        ctx.strokeStyle = `rgba(254, 240, 138, ${0.35 + progress * 0.6})`;
+        ctx.fillStyle = `rgba(56, 189, 248, ${0.08 + progress * 0.16})`;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.arc(ls.x, ls.y, ls.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Shrinking strike ring
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ls.x, ls.y, ls.r * Math.max(0.1, 1 - progress), 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        const alpha = clamp(ls.flashLife / 0.28, 0, 1);
+        ctx.fillStyle = `rgba(254, 240, 138, ${alpha * 0.45})`;
+        ctx.beginPath();
+        ctx.arc(ls.x, ls.y, ls.r * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+        // Jagged bolt from sky
+        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(ls.x - 14, ls.y - 240);
+        ctx.lineTo(ls.x + 12, ls.y - 160);
+        ctx.lineTo(ls.x - 8, ls.y - 90);
+        ctx.lineTo(ls.x, ls.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Soft drifting clouds / atmosphere
     for (const c of s.clouds) {
