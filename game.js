@@ -237,19 +237,25 @@
       player: {
         x: 0,
         y: 65,
+        vx: 0,
+        vy: 0,
         r: 14,
         angle: -Math.PI / 2,
         hp: 100,
         maxHp: 100,
-        speed: 195,
+        speed: 205,
         dashCd: 0,
         dashTimer: 0,
         dashVx: 0,
         dashVy: 0,
         shootCd: 0,
+        bowRecoil: 0,
+        walkPhase: 0,
+        speedRatio: 0,
         damage: 22,
         fireRate: 0.28, // seconds per shot
         hitFlash: 0,
+        trail: [],
       },
       beacon: {
         x: 0,
@@ -572,6 +578,7 @@
       fromPlayer: true,
     });
     p.shootCd = p.fireRate;
+    p.bowRecoil = 1;
     playSound('shoot');
   }
 
@@ -743,16 +750,20 @@
       }
     }
 
-    // Player movement
+    // Player movement (smooth acceleration & friction)
     p.dashCd = Math.max(0, p.dashCd - dt);
     p.shootCd = Math.max(0, p.shootCd - dt);
+    p.bowRecoil = Math.max(0, p.bowRecoil - dt * 6);
     p.hitFlash = Math.max(0, p.hitFlash - dt * 4);
     b.hitFlash = Math.max(0, b.hitFlash - dt * 4);
 
     if (p.dashTimer > 0) {
       p.dashTimer -= dt;
-      p.x += p.dashVx * dt;
-      p.y += p.dashVy * dt;
+      p.vx = p.dashVx;
+      p.vy = p.dashVy;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.trail.push({ x: p.x, y: p.y, angle: p.angle, life: 0.22 });
     } else {
       let mx = 0;
       let my = 0;
@@ -761,10 +772,25 @@
       if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
       if (keys.has('d') || keys.has('arrowright')) mx += 1;
       const len = Math.hypot(mx, my);
-      if (len > 0) {
-        p.x += (mx / len) * p.speed * dt;
-        p.y += (my / len) * p.speed * dt;
-      }
+      const targetVx = len > 0 ? (mx / len) * p.speed : 0;
+      const targetVy = len > 0 ? (my / len) * p.speed : 0;
+      const accel = len > 0 ? 12 : 10;
+      const blend = 1 - Math.exp(-accel * dt);
+      p.vx += (targetVx - p.vx) * blend;
+      p.vy += (targetVy - p.vy) * blend;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+
+    const curSpeed = Math.hypot(p.vx, p.vy);
+    p.speedRatio = clamp(curSpeed / p.speed, 0, 1);
+    if (p.speedRatio > 0.08) {
+      p.walkPhase += dt * (7 + p.speedRatio * 7);
+    }
+
+    for (let i = p.trail.length - 1; i >= 0; i--) {
+      p.trail[i].life -= dt;
+      if (p.trail[i].life <= 0) p.trail.splice(i, 1);
     }
 
     // Keep player on island/sand
@@ -1330,25 +1356,115 @@
       }
     }
 
-    // Player
+    // Player (animated island guardian)
     const p = s.player;
+
+    // Dash trail afterimages
+    for (const tr of p.trail) {
+      ctx.save();
+      ctx.globalAlpha = (tr.life / 0.22) * 0.38;
+      ctx.translate(tr.x, tr.y);
+      ctx.rotate(tr.angle);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.beginPath();
+      ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.save();
+    const bob = Math.sin(p.walkPhase * 2) * 1.4 * p.speedRatio;
+    const breathe = 1 + Math.sin(time * 3.4) * 0.03 * (1 - p.speedRatio);
+    const stride = Math.sin(p.walkPhase) * 6.5 * p.speedRatio;
+
     ctx.translate(p.x, p.y);
+
+    // Soft ground shadow
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(2, 9, 13 * (1 - Math.abs(bob) * 0.04), 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, bob);
+    ctx.scale(breathe, breathe);
     ctx.rotate(p.angle);
-    ctx.fillStyle = p.hitFlash > 0 ? '#fecaca' : '#0f172a';
+
+    // Stepping boots / feet
+    ctx.fillStyle = '#451a03';
     ctx.beginPath();
-    ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+    ctx.ellipse(stride, -8, 5, 3.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(-stride, 8, 5, 3.6, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#38bdf8';
+
+    // Flowing guardian cape
+    const capeWave = Math.sin(time * 8 + p.walkPhase) * (2.5 + p.speedRatio * 3.5);
+    ctx.fillStyle = p.hitFlash > 0 ? '#fecaca' : '#e11d48';
     ctx.beginPath();
-    ctx.arc(0, 0, p.r - 3, 0, Math.PI * 2);
+    ctx.moveTo(-4, -9);
+    ctx.quadraticCurveTo(-18, -11 + capeWave * 0.6, -24 - p.speedRatio * 5, -6 + capeWave);
+    ctx.lineTo(-22 - p.speedRatio * 5, 6 + capeWave);
+    ctx.quadraticCurveTo(-16, 11 + capeWave * 0.6, -4, 9);
+    ctx.closePath();
     ctx.fill();
-    // Bow/weapon indicator
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 3;
+
+    // Quiver with arrows on back
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(-13, -7, 6, 14);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(-15, -5, 3, 2);
+    ctx.fillRect(-15, 3, 3, 2);
+
+    // Tunic / shoulders
+    ctx.fillStyle = '#0f172a';
     ctx.beginPath();
-    ctx.arc(10, 0, 10, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.ellipse(0, 0, 12, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = p.hitFlash > 0 ? '#fca5a5' : '#0284c7';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 9.5, 11.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Head & headband
+    ctx.fillStyle = p.hitFlash > 0 ? '#ffffff' : '#fde68a';
+    ctx.beginPath();
+    ctx.arc(2, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0ea5e9';
+    ctx.fillRect(-2, -7.5, 5, 15);
+    // Tiny eyes facing aim direction
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(6.5, -2.6, 1.3, 0, Math.PI * 2);
+    ctx.arc(6.5, 2.6, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wooden bow with recoil animation
+    const recoilX = -p.bowRecoil * 4.5;
+    ctx.translate(recoilX, 0);
+    // Bowstring
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(11, -10);
+    ctx.lineTo(6 - p.bowRecoil * 4, 0);
+    ctx.lineTo(11, 10);
     ctx.stroke();
+    // Bow arc
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(8, 0, 11, -Math.PI * 0.44, Math.PI * 0.44);
+    ctx.stroke();
+    // Loaded arrow glint
+    if (p.bowRecoil < 0.25) {
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(6, 0);
+      ctx.lineTo(20, 0);
+      ctx.stroke();
+    }
+
     ctx.restore();
 
     // Projectiles
